@@ -8,6 +8,7 @@ data class RetrievalScope(
     val selectedIds: Set<String> = emptySet(),
     val sharedMemory: Boolean = false,
     val excludedIds: Set<String> = emptySet(),
+    val vaultSelectionId: String? = null,
 )
 
 object RetrievalPolicy {
