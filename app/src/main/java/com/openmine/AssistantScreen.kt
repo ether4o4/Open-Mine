@@ -410,7 +410,10 @@ internal class AssistantSessionController(private val context:Context,private va
             }}
         }
         state.storageError?.let{error->item{Text(error,color=MaterialTheme.colorScheme.error);OutlinedButton({controller.retryStorage()}){Text("Retry session storage")}}}
-        if(session.current.turns.isEmpty())item{Text("No messages in this conversation. Review and select sources for this conversation, then ask a question. You can use a local model without internet once its runtime and weights are installed.",color=muted)}
+        if(session.current.turns.isEmpty())item{
+            val welcome=remember(c){c.assets.open(IntelligencePacks.WELCOME).bufferedReader(Charsets.UTF_8).use{it.readText().trim()}}
+            Text(welcome,color=muted)
+        }
         items(session.current.turns,key={it.id}){turn->
             Surface(color=Color(0xE60A1830),shape=MaterialTheme.shapes.medium){Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(turn.question,color=textColor,fontWeight=FontWeight.Bold)
