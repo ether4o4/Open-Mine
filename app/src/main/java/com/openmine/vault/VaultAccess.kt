@@ -82,8 +82,8 @@ object VaultAccess {
                 result
             }
         }
-    fun refresh(c: Context, id: String, progress: (Int, Int) -> Unit = { _, _ -> }): VaultStats =
-        withIndex(c, id, {}, true, progress) { it.stats() }
+    fun refresh(c: Context, id: String, progress: (Int, Int) -> Unit = { _, _ -> }, check: () -> Unit = {}): VaultStats =
+        withIndex(c, id, check, true, progress) { it.stats() }
     fun search(c: Context, id: String, query: String, refresh: Boolean = true, check: () -> Unit = {}): List<VaultHit> =
         withIndex(c, id, check, refresh) { it.search(query, 12, distinctFiles = true) }
     fun read(c: Context, id: String, path: String, offset: Int = 0, check: () -> Unit = {}): String =

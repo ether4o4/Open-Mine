@@ -354,7 +354,7 @@ internal class AssistantSessionController(private val context:Context,private va
         AlertDialog(onDismissRequest={controller.review(false)},title={Text("Review model tool")},
             text={SelectionContainer{Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text(proposal.name,fontWeight=FontWeight.Bold);Text(proposal.effect);Text("Arguments:\n${proposal.arguments}")
-                Text("Destination: ${session.endpoint}\nOnly this one call will be approved.",fontSize=12.sp)
+                Text("Only this exact call will be approved. Review the effect above for the destination.",fontSize=12.sp)
             }}},confirmButton={TextButton({controller.review(true)}){Text("Approve this call")}},dismissButton={TextButton({controller.review(false)}){Text("Decline")}})
     }
     if(showForget)AlertDialog(onDismissRequest={showForget=false},title={Text("Forget this conversation?")},
@@ -414,8 +414,9 @@ internal class AssistantSessionController(private val context:Context,private va
             item{OutlinedTextField(session.endpoint,{controller.configure(endpoint=it)},Modifier.fillMaxWidth(),enabled=!state.busy && !state.loadBlocked,label={Text("API base URL")},supportingText={Text("HTTPS or phone loopback · use /v1")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,autoCorrectEnabled=false),singleLine=true)}
             item{OutlinedTextField(session.model,{controller.configure(model=it)},Modifier.fillMaxWidth(),enabled=!state.busy && !state.loadBlocked,label={Text("Installed server model ID")},singleLine=true)}
             item{OutlinedTextField(key,{controller.setKey(it)},Modifier.fillMaxWidth(),enabled=!state.busy,label={Text("API key")},supportingText={if(state.credentialLoading)Text("Checking saved credential…")},singleLine=true,visualTransformation=PasswordVisualTransformation())}
+            item{OperationalModelPanel(c,state.busy || state.loadBlocked)}
             item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Allow model tool proposals\nEach call still requires review. Turn off for models without tool support.",color=muted,modifier=Modifier.weight(1f),fontSize=14.sp)
+                Text("Allow model tool proposals\nEach call still requires review. Enable the local dispatcher for primary models without native tool support.",color=muted,modifier=Modifier.weight(1f),fontSize=14.sp)
                 Switch(session.toolsEnabled,{controller.setTools(it)},enabled=!state.busy && !state.loadBlocked,modifier=Modifier.semantics{contentDescription="Allow model tool proposals; each call requires review"})
             }}
         }

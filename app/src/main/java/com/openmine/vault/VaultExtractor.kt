@@ -62,6 +62,7 @@ class VaultExtractor(private val context: Context, private val documents: VaultD
                     parser.setInput(bytes.toByteArray().inputStream(), "UTF-8")
                     var event = parser.eventType
                     while (event != XmlPullParser.END_DOCUMENT) {
+                        check()
                         if (event == XmlPullParser.TEXT) out.append(parser.text)
                         if (event == XmlPullParser.END_TAG && parser.name in setOf("p", "row", "t", "v", "table-row")) out.append('\n')
                         require(out.length <= VaultText.MAX_CHARS) { "Extracted document text is too large" }
@@ -95,6 +96,7 @@ class VaultExtractor(private val context: Context, private val documents: VaultD
                     require(renderer.pageCount <= 2000) { "PDF exceeds 2,000 pages" }
                     buildString {
                         for (page in 0 until renderer.pageCount) {
+                            check()
                             if (Thread.currentThread().isInterrupted) throw InterruptedException()
                             renderer.openPage(page).use { p ->
                                 val contents = p.textContents.filter { it.text.isNotBlank() }
