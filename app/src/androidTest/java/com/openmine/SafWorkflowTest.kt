@@ -4,13 +4,21 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
+import android.provider.DocumentsContract
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.openmine.vault.VaultAccess
+import com.openmine.vault.VaultIndexController
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -53,8 +61,75 @@ class SafWorkflowTest {
     }
 
     @After fun removeOnlyThisProjectsFixtures() {
+        VaultAccess.current(context)?.takeIf { it.uri.authority == TestDocumentsProvider.AUTHORITY }?.let {
+            VaultIndexController.get(context).stop()
+            VaultAccess.clear(context)
+            VaultIndexController.get(context).disconnected()
+        }
         File(context.filesDir, "open_mine_projects/$projectId").deleteRecursively()
         context.getSharedPreferences("open_mine_projects", android.content.Context.MODE_PRIVATE).edit().remove("$projectId.tab").remove("$projectId.draftError").commit()
+    }
+
+    @Test fun knowledgeFolderBuildsIndexAfterRealPickerGrantAndHandlesRevocation() = verify("knowledge_folder_auto_index") {
+        assertNull("Refusing to replace an existing non-fixture knowledge folder", VaultAccess.current(context))
+        val showPanel = mutableStateOf(true)
+        compose.setContent { MaterialTheme {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (showPanel.value) VaultMemoryPanel()
+            }
+        } }
+        compose.onNodeWithText("Choose knowledge folder").performScrollTo().performClick()
+        awaitPicker()
+        device.pressBack()
+        awaitEnabled("Choose knowledge folder")
+        assertNull("Cancelling the picker must not create a folder selection", VaultAccess.current(context))
+
+        compose.onNodeWithText("Choose knowledge folder").performScrollTo().performClick()
+        selectPickerFolder("saf-knowledge-folder")
+        awaitText("Index ready.", substring = true)
+        val selected = VaultAccess.current(context) ?: error("Folder selection was not saved")
+        val grant = context.contentResolver.persistedUriPermissions.single { it.uri == selected.uri }
+        assertTrue(grant.isReadPermission)
+        assertFalse("Knowledge indexing must only persist read access", grant.isWritePermission)
+        // Reading the cache without refresh proves folder selection itself built the index.
+        assertTrue(VaultAccess.search(context, selected.id, "Unicode", refresh = false)
+            .any { it.path == TestDocumentsProvider.PROJECT_NAME })
+        val sourceUri = DocumentsContract.buildDocumentUriUsingTree(selected.uri, TestDocumentsProvider.documentId(TestDocumentsProvider.PROJECT_NAME))
+        val original = context.contentResolver.openInputStream(sourceUri)!!.use { it.readBytes() }
+        compose.onNodeWithText("Search knowledge folder").performScrollTo().performTextReplacement("Unicode")
+        compose.onNodeWithText("Search").performScrollTo().performClick()
+        awaitText(TestDocumentsProvider.PROJECT_NAME)
+
+        // Reopening with a saved connection (including one from an older build) starts indexing.
+        compose.runOnIdle { showPanel.value = false }
+        compose.waitForIdle()
+        VaultIndexController.get(context).disconnected()
+        compose.runOnIdle { showPanel.value = true }
+        awaitText("Index ready.", substring = true)
+        assertEquals(selected.id, VaultAccess.current(context)?.id)
+        assertTrue(VaultAccess.hasReadGrant(context, selected))
+
+        context.contentResolver.releasePersistableUriPermission(selected.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        compose.onNodeWithText("Search knowledge folder").performScrollTo().performTextReplacement("Unicode")
+        compose.onNodeWithText("Search").performScrollTo().performClick()
+        awaitText("permission was revoked", substring = true)
+        assertFalse(VaultIndexController.get(context).state.value.ready)
+        assertTrue(runCatching { VaultAccess.search(context, selected.id, "Unicode", refresh = false) }.isFailure)
+        compose.onAllNodesWithText("Index ready.", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Refresh index").performScrollTo().performClick()
+        awaitText("Indexing failed:", substring = true)
+
+        compose.onNodeWithText("Choose knowledge folder").performScrollTo().performClick()
+        selectPickerFolder("saf-knowledge-folder-reconnect")
+        awaitText("Index ready.", substring = true)
+        val reconnected = VaultAccess.current(context) ?: error("Folder was not reconnected")
+        assertNotEquals("Reconnection after revocation must invalidate old conversation consent", selected.id, reconnected.id)
+        assertTrue(runCatching { VaultAccess.requireSelection(context, selected.id) }.isFailure)
+        val after = context.contentResolver.openInputStream(sourceUri)!!.use { it.readBytes() }
+        assertArrayEquals(original, after)
+        JSONObject().put("automatic_index", true).put("persisted_read_only", true)
+            .put("saved_selection_reopened", true).put("revoked_permission_rejected", true)
+            .put("old_selection_invalidated", true).put("source_sha256", sha(after))
     }
 
     @Test fun libraryImportsAndExportsCanonicalBytesThroughRealPickerGrants() = verify("library_import_export") {
@@ -223,6 +298,17 @@ class SafWorkflowTest {
         assertTrue("Could not capture Android DocumentsUI", device.takeScreenshot(File(evidenceDirectory(), "$screenshot.png")))
         save.click()
         assertTrue("Save picker did not return to the application", device.wait(Until.gone(By.pkg(pickerPackage)), 10_000))
+    }
+
+    private fun selectPickerFolder(screenshot: String) {
+        chooseTestRoot()
+        val choose = device.wait(Until.findObject(By.text(Pattern.compile("(?i)(use this folder|select)")).enabled(true)), 10_000)
+            ?: error("DocumentsUI folder selection was not enabled")
+        assertTrue("Could not capture folder picker", device.takeScreenshot(File(evidenceDirectory(), "$screenshot.png")))
+        choose.click()
+        val allow = device.wait(Until.findObject(By.text(Pattern.compile("(?i)allow")).enabled(true)), 5_000)
+        allow?.click()
+        assertTrue("Folder picker did not return to the application", device.wait(Until.gone(By.pkg(pickerPackage)), 10_000))
     }
 
     private fun awaitText(value: String, substring: Boolean = false) = compose.waitUntil(15_000) {

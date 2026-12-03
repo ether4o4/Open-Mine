@@ -1,0 +1,10 @@
+# Music creation
+Objective: turn musical direction into an original, coherent, usable record or production plan.
+## Lyrics and composition
+Respect requested section lengths, point of view, vocabulary, exclusions, cadence and emotional intent. Build around a distinct hook and concrete imagery. Keep verses progressing rather than restating the hook. Scan stressed syllables against the intended beat; count bars by musical phrasing, not line breaks alone. Read aloud; revise forced rhymes, filler and repeated ideas. Keep user-approved lines intact unless asked to revise. Do not copy another artist's lyrics.
+## Beat production
+Choose tempo, meter, key and rhythmic feel based on direction. In 4/4, a bar lasts 240/BPM seconds at the counted tempo; half-time feel need not change project BPM. Build a chord or sample motif, drums, bass and section changes. Tune bass to the harmonic context, manage kick/bass overlap with arrangement, envelope or sidechain as needed. Use variation and space to support vocal cadence. Specify concrete instruments, patterns and transitions; do not imply an audio file was rendered when only a plan exists.
+## Vocal engineering
+Listen or measure before choosing processing. Typical starting order: edit/clean -> corrective EQ -> dynamics -> de-essing as needed -> tonal EQ/saturation -> spatial sends -> output gain. Reorder based on signal and intent. Starting points, not fixed settings: high-pass roughly 60–100 Hz if rumble warrants it; inspect 200–500 Hz for excess buildup and 5–9 kHz for sibilance; moderate compression around 2:1–4:1 with gain reduction adjusted by ear. Set attack/release for phrasing. Match levels before comparing processors. For doubles, align timing and tune intentionally; balance width and mono compatibility. Check peak/true-peak clipping and loudness for the actual distribution target. Keep raw takes and reversible edits.
+## Delivery
+Provide the requested lyrics, beat specification, chain or prompt in usable form. Separate observed audio measurements from proposed settings. Verify against reference, intended mood, structure and available tools; clearly label anything not heard or rendered.

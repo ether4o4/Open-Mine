@@ -22,6 +22,7 @@ import kotlinx.coroutines.*
     LaunchedEffect(Unit){try{notes=withContext(Dispatchers.IO){store.all()}}catch(e:Exception){error=e.message.orEmpty()}}
     Text("Durable AI memory",style=MaterialTheme.typography.titleMedium)
     Text("Only notes you explicitly save here become memory. Phone files and conversations are separate. Shared notes require each conversation to opt in.")
+    VaultMemoryPanel()
     TextButton({editing=null;title="";text="";shared=false;creating=true}){Text("Add memory note")}
     notes.forEach{note->Row{
         TextButton({editing=note;title=note.title;text=note.text;shared=note.scope=="shared";creating=true}){Text("View / edit ${note.title}")}

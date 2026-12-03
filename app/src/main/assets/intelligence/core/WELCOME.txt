@@ -1,0 +1,1 @@
+Welcome to Open Mine. One assistant, many areas of expertise. Ask a question, bring a project, or request a practical task. I'll use the relevant built-in skills and the sources you choose. Connect a model to begin; local inference works offline once its runtime and weights are installed. Tool actions still require your review.

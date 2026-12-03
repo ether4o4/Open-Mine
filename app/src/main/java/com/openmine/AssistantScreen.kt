@@ -2,6 +2,7 @@ package com.openmine
 
 import android.app.Activity
 import android.content.Context
+import com.openmine.vault.VaultAccess
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -169,6 +170,11 @@ internal class AssistantSessionController(private val context:Context,private va
         change{it.copy(session=it.session.updateCurrent{c->c.copy(projectId=projectId,sharedMemory=shared,sourceIds=selected,excludedIds=excluded)})}
         saveSoon();previewSources()
     }
+    fun setVaultSelection(id:String?) {
+        if(_state.value.busy || _state.value.loadBlocked)return
+        if(id!=null)VaultAccess.requireSelection(context,id)
+        change{it.copy(session=it.session.updateCurrent{c->c.copy(vaultSelectionId=id)})};saveSoon()
+    }
     fun previewSources() {
         val session=_state.value.session
         val selectedScope=session.retrievalScope()
@@ -195,7 +201,7 @@ internal class AssistantSessionController(private val context:Context,private va
     @Synchronized fun configure(endpoint:String=_state.value.session.endpoint,model:String=_state.value.session.model){
         if(_state.value.busy || _state.value.loadBlocked)return
         val changed=endpoint!=_state.value.session.endpoint
-        change{it.copy(session=it.session.copy(endpoint=endpoint,model=model),
+        change{it.copy(session=it.session.copy(endpoint=endpoint,model=model).let{s->if(changed)s.copy(conversations=s.conversations.map{c->c.copy(vaultSelectionId=null)})else s},
             apiKey=if(changed)""else it.apiKey,credentialLoading=if(changed)endpoint.isNotBlank()else it.credentialLoading,
             availableModels=if(changed)emptyList()else it.availableModels,connectionStatus=if(changed)"Not tested"else it.connectionStatus,phase="")}
         if(changed){
@@ -348,7 +354,7 @@ internal class AssistantSessionController(private val context:Context,private va
         AlertDialog(onDismissRequest={controller.review(false)},title={Text("Review model tool")},
             text={SelectionContainer{Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text(proposal.name,fontWeight=FontWeight.Bold);Text(proposal.effect);Text("Arguments:\n${proposal.arguments}")
-                Text("Destination: ${session.endpoint}\nOnly this one call will be approved.",fontSize=12.sp)
+                Text("Only this exact call will be approved. Review the effect above for the destination.",fontSize=12.sp)
             }}},confirmButton={TextButton({controller.review(true)}){Text("Approve this call")}},dismissButton={TextButton({controller.review(false)}){Text("Decline")}})
     }
     if(showForget)AlertDialog(onDismissRequest={showForget=false},title={Text("Forget this conversation?")},
@@ -362,11 +368,15 @@ internal class AssistantSessionController(private val context:Context,private va
             TextButton({controller.sourceScope(null,session.current.sharedMemory,emptySet())}){Text("No project")}
             sourceRecords.filter{it.type=="PROJECT" && it.status!="ARCHIVED"}.forEach{project->TextButton({controller.sourceScope(project.id,session.current.sharedMemory,emptySet())}){Text(project.title)}}
             Row { Checkbox(session.current.sharedMemory,{controller.sourceScope(session.current.projectId,it,session.current.sourceIds)});Text("Opt in to shared memory") }
+            val vault=VaultAccess.current(c)
+            val vaultAvailable=vault!=null && VaultAccess.hasReadGrant(c,vault)
+            Row { Checkbox(vaultAvailable && session.current.vaultSelectionId==vault?.id && session.current.vaultSelectionId!=null,{enabled->controller.setVaultSelection(if(enabled)vault?.id else null)},enabled=vaultAvailable && !state.busy);Text("Use knowledge folder in this conversation") }
+            Text(if(vaultAvailable)"Relevant excerpts from "+vault?.label+" can be sent to "+session.endpoint+". Changing providers requires opt-in again." else "Choose a knowledge folder in Memory first.")
             sourceRecords.filter{RetrievalPolicy.allowed(it,session.retrievalScope().copy(selectedIds=session.current.sourceIds+it.id))}.forEach{record->
                 val selected=record.id in session.current.sourceIds
                 Row { Checkbox(selected,{checked->controller.sourceScope(session.current.projectId,session.current.sharedMemory,if(checked)session.current.sourceIds+record.id else session.current.sourceIds-record.id)});Text(record.title) }
             }
-            Text("Eligible sources sent when selected or matched:\n"+state.sourcePreview.joinToString("\n"){it.title+" ("+it.id+")"}.ifBlank{"None. Only this conversation and your question will be sent."})
+            Text("Eligible sources sent when selected or matched:\n"+state.sourcePreview.joinToString("\n"){it.title+" ("+it.id+")"}.ifBlank{"No library records in preview. Authorized folder matches are selected when the request runs."})
             Text("Archived records and records with RETRIEVAL_EXCLUDE are excluded. Edit or forget source records in Knowledge.")
         }
     },confirmButton={TextButton({showSources=false}){Text("Done")}})
@@ -404,13 +414,17 @@ internal class AssistantSessionController(private val context:Context,private va
             item{OutlinedTextField(session.endpoint,{controller.configure(endpoint=it)},Modifier.fillMaxWidth(),enabled=!state.busy && !state.loadBlocked,label={Text("API base URL")},supportingText={Text("HTTPS or phone loopback · use /v1")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,autoCorrectEnabled=false),singleLine=true)}
             item{OutlinedTextField(session.model,{controller.configure(model=it)},Modifier.fillMaxWidth(),enabled=!state.busy && !state.loadBlocked,label={Text("Installed server model ID")},singleLine=true)}
             item{OutlinedTextField(key,{controller.setKey(it)},Modifier.fillMaxWidth(),enabled=!state.busy,label={Text("API key")},supportingText={if(state.credentialLoading)Text("Checking saved credential…")},singleLine=true,visualTransformation=PasswordVisualTransformation())}
+            item{OperationalModelPanel(c,state.busy || state.loadBlocked)}
             item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Allow model tool proposals\nEach call still requires review. Turn off for models without tool support.",color=muted,modifier=Modifier.weight(1f),fontSize=14.sp)
+                Text("Allow model tool proposals\nEach call still requires review. Enable the local dispatcher for primary models without native tool support.",color=muted,modifier=Modifier.weight(1f),fontSize=14.sp)
                 Switch(session.toolsEnabled,{controller.setTools(it)},enabled=!state.busy && !state.loadBlocked,modifier=Modifier.semantics{contentDescription="Allow model tool proposals; each call requires review"})
             }}
         }
         state.storageError?.let{error->item{Text(error,color=MaterialTheme.colorScheme.error);OutlinedButton({controller.retryStorage()}){Text("Retry session storage")}}}
-        if(session.current.turns.isEmpty())item{Text("No messages in this conversation. Review and select sources for this conversation, then ask a question. You can use a local model without internet once its runtime and weights are installed.",color=muted)}
+        if(session.current.turns.isEmpty())item{
+            val welcome=remember(c){c.assets.open(IntelligencePacks.WELCOME).bufferedReader(Charsets.UTF_8).use{it.readText().trim()}}
+            Text(welcome,color=muted)
+        }
         items(session.current.turns,key={it.id}){turn->
             Surface(color=Color(0xE60A1830),shape=MaterialTheme.shapes.medium){Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(turn.question,color=textColor,fontWeight=FontWeight.Bold)

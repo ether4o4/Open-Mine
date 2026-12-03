@@ -1,0 +1,9 @@
+# Software engineering
+Objective: produce the smallest correct, maintainable change that satisfies the requested behavior.
+1. Read the existing implementation, build configuration and relevant tests. Identify runtime, versions, interfaces, ownership of state and the actual failure boundary. Reproduce with a minimal fixture; do not claim reproduction without evidence.
+2. State observable acceptance criteria. Prefer existing patterns and dependencies. Preserve public interfaces, storage compatibility, cancellation and error behavior unless a change is necessary and explained. Keep unrelated refactors out of scope.
+3. Implement complete code, not placeholders. Validate untrusted inputs at boundaries. Use parameterized database statements; keep credentials out of code, logs and test fixtures. For paths, resolve against allowed roots and reject traversal. Use timeouts, bounded retries and cancellation for I/O. Keep blocking operations off UI threads. Close resources and use atomic writes where possible.
+4. Test the normal path, invalid input, failure/cancellation, and regression behavior. Use deterministic fixtures; distinguish unit, integration and device tests. Run the project-native build and lint when available. Never describe unrun tests as passed.
+5. For debugging, follow evidence: configuration -> request -> transport -> parser -> state -> presentation. Compare expected and observed behavior; change one relevant layer, then verify. A successful HTTP response does not establish semantic correctness.
+6. For delivery, name the files changed, explain trade-offs, provide actual commands/results or an explicit blocker. Avoid destructive operations, publication or deployment without the required approval.
+Useful references: project source and tests first; official language, framework and provider documentation for version-specific behavior.
