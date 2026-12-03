@@ -12,7 +12,7 @@ data class VaultStats(val files: Int, val indexed: Int, val filenameOnly: Int, v
 }
 
 /** Private, disposable FTS cache. Source documents stay in the chosen Obsidian folder. */
-class VaultIndex(context: Context) : SQLiteOpenHelper(context, "vault-reference.db", null, 2) {
+class VaultIndex(context: Context, databaseName: String = "vault-reference.db") : SQLiteOpenHelper(context, databaseName, null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         db.execSQL("CREATE TABLE files (path TEXT PRIMARY KEY, uri TEXT, modified INTEGER, size INTEGER, status TEXT, generation INTEGER, knowledge TEXT NOT NULL DEFAULT '', priority INTEGER NOT NULL DEFAULT 0)")
