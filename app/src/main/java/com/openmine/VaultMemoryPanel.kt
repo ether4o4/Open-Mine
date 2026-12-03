@@ -13,14 +13,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.openmine.vault.VaultAccess
 import com.openmine.vault.VaultHit
+import com.openmine.vault.VaultIndexController
 import kotlinx.coroutines.*
 
 @Composable
 fun VaultMemoryPanel() {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
+    val indexer = remember { VaultIndexController.get(context) }
+    val index = indexer.state.collectAsState().value
     var selected by remember { mutableStateOf(VaultAccess.current(context)) }
-    var busy by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<VaultHit>>(emptyList()) }
@@ -28,86 +31,113 @@ fun VaultMemoryPanel() {
     var pagePath by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableStateOf(0) }
     var disconnect by remember { mutableStateOf(false) }
+    val matchingIndex = selected != null && index.selectionId == selected?.id
+    val indexing = matchingIndex && index.running
+    val ready = matchingIndex && index.ready
+    val busy = working || indexing
+
+    // Saved selections from earlier versions are indexed on first opening too.
+    // The controller continues running when this panel leaves composition.
+    LaunchedEffect(selected?.id) {
+        selected?.let {
+            val permitted = withContext(Dispatchers.IO) { VaultAccess.hasReadGrant(context, it) }
+            if (permitted) indexer.ensureIndexed(it.id) else indexer.refresh(it.id)
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) scope.launch {
-            busy = true
+            working = true
             try {
-                selected = withContext(Dispatchers.IO) { VaultAccess.select(context, uri) }
-                results = emptyList()
-                status = "Folder connected. Refresh to index it; enable vault access in Assistant sources to use it in chat."
+                val next = withContext(Dispatchers.IO) {
+                    // Queue application-owned work before the cancellable return to this screen.
+                    VaultAccess.select(context, uri).also { indexer.refresh(it.id) }
+                }
+                selected = next
+                results = emptyList(); pagePath = null; page = ""; query = ""; status = ""
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { status = e.message ?: "Could not select folder" }
-            finally { busy = false }
+            finally { working = false }
         }
     }
     fun openPage(path: String, start: Int) {
         val id = selected?.id ?: return
         scope.launch {
-            busy = true
+            working = true
             try {
-                page = runInterruptible(Dispatchers.IO) { VaultAccess.read(context, id, path, start) }
+                val activeJob = coroutineContext.job
+                page = runInterruptible(Dispatchers.IO) {
+                    VaultAccess.read(context, id, path, start, check = { activeJob.ensureActive() })
+                }
                 offset = start
                 pagePath = path
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { status = e.message ?: "Could not read note" }
-            finally { busy = false }
+            catch (e: Exception) {
+                status = e.message ?: "Could not read document"
+                indexer.unavailable(id)
+            }
+            finally { working = false }
         }
     }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    Text("Obsidian vault", style = MaterialTheme.typography.titleMedium)
-    Text("Choose your existing Obsidian folder. Notes, code, Canvas and supported documents are indexed locally. Other formats are searchable by filename. Originals stay unchanged.")
-    Text(selected?.label ?: "No vault connected")
-    TextButton({ picker.launch(selected?.uri) }, enabled = !busy) { Text("Choose Obsidian folder") }
+    Text("Knowledge folder", style = MaterialTheme.typography.titleMedium)
+    Text("Choose a folder or an Obsidian vault. Open Mine builds its knowledge index automatically, including subfolders. Notes, code, Canvas and supported documents have searchable text; other formats are searchable by filename.")
+    Text(selected?.label ?: "No knowledge folder connected")
+    TextButton({ picker.launch(selected?.uri) }, enabled = !busy) { Text("Choose knowledge folder") }
     if (selected != null) {
+        Text("Folder access and indexing stay on this device. In Assistant sources, choose whether this conversation may send matching excerpts to its selected model. Your original files stay unchanged.")
         Row {
             TextButton({
-                val id = selected?.id ?: return@TextButton
-                scope.launch {
-                    busy = true
-                    status = "Indexing selected folder..."
-                    try {
-                        val stats = runInterruptible(Dispatchers.IO) { VaultAccess.refresh(context, id) }
-                        status = stats.toString()
-                    } catch (e: CancellationException) { throw e }
-                    catch (e: Exception) { status = e.message ?: "Indexing failed" }
-                    finally { busy = false }
-                }
+                selected?.let { status = ""; results = emptyList(); indexer.refresh(it.id) }
             }, enabled = !busy) { Text("Refresh index") }
+            if (indexing) TextButton({ indexer.stop() }) { Text("Stop indexing") }
             TextButton({ disconnect = true }, enabled = !busy) { Text("Disconnect") }
         }
-        OutlinedTextField(query, { query = it }, label = { Text("Search vault") },
+        OutlinedTextField(query, { query = it }, label = { Text("Search knowledge folder") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         TextButton({
             val id = selected?.id ?: return@TextButton
             scope.launch {
-                busy = true
+                working = true
                 try {
-                    results = runInterruptible(Dispatchers.IO) { VaultAccess.search(context, id, query) }
+                    val activeJob = coroutineContext.job
+                    results = runInterruptible(Dispatchers.IO) {
+                        VaultAccess.search(context, id, query, refresh = false, check = { activeJob.ensureActive() })
+                    }
                     status = results.size.toString() + " matching files"
                 } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { status = e.message ?: "Search failed" }
-                finally { busy = false }
+                catch (e: Exception) {
+                    status = e.message ?: "Search failed"
+                    indexer.unavailable(id)
+                }
+                finally { working = false }
             }
-        }, enabled = !busy && query.isNotBlank()) { Text("Search") }
+        }, enabled = !busy && ready && query.isNotBlank()) { Text("Search") }
         for (hit in results) {
             TextButton({ openPage(hit.path, hit.offset) }, enabled = !busy) { Text(hit.path) }
             Text(hit.status + " · offset " + hit.offset, style = MaterialTheme.typography.bodySmall)
         }
     }
-    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    val total = index.total ?: 0
+    if (indexing && total > 0) {
+        val fraction = (index.processed.toFloat() / total).coerceIn(0f, 1f)
+        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+    } else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (matchingIndex && index.message.isNotBlank()) Text(index.message)
     if (status.isNotBlank()) Text(status)
-    if (disconnect) AlertDialog(onDismissRequest = { disconnect = false }, title = { Text("Disconnect vault?") },
-        text = { Text("Remove the local search index and this vault connection. Your Obsidian files remain unchanged. Previously sent excerpts may remain in conversation history.") },
+    if (disconnect) AlertDialog(onDismissRequest = { disconnect = false }, title = { Text("Disconnect knowledge folder?") },
+        text = { Text("Remove the local search index and this folder connection. Your files remain unchanged. Previously sent excerpts may remain in conversation history.") },
         confirmButton = { TextButton({
             disconnect = false
             scope.launch {
-                busy = true
+                working = true
                 try {
                     withContext(Dispatchers.IO) { VaultAccess.clear(context) }
-                    selected = null; results = emptyList(); status = "Vault disconnected"
+                    indexer.disconnected()
+                    selected = null; results = emptyList(); pagePath = null; page = ""; status = "Knowledge folder disconnected"
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { status = e.message ?: "Disconnect failed" }
-                finally { busy = false }
+                finally { working = false }
             }
         }) { Text("Disconnect") } }, dismissButton = { TextButton({ disconnect = false }) { Text("Keep") } })
     pagePath?.let { path ->

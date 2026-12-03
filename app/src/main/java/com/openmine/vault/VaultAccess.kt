@@ -27,7 +27,7 @@ object VaultAccess {
     fun requireSelection(c: Context, id: String): Selection {
         val s = current(c)
         require(s != null && s.id == id && hasReadGrant(c, s)) {
-            "Obsidian folder changed or permission was revoked. Select the folder and enable it in this conversation's sources again."
+            "Knowledge folder changed or permission was revoked. Select the folder and enable it in this conversation's sources again."
         }
         return s
     }

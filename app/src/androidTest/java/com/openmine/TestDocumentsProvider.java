@@ -125,7 +125,7 @@ public final class TestDocumentsProvider extends DocumentsProvider {
         cursor.newRow().add(DocumentsContract.Root.COLUMN_ROOT_ID, ROOT_ID)
                 .add(DocumentsContract.Root.COLUMN_DOCUMENT_ID, ROOT_DOCUMENT)
                 .add(DocumentsContract.Root.COLUMN_TITLE, ROOT_TITLE)
-                .add(DocumentsContract.Root.COLUMN_FLAGS, DocumentsContract.Root.FLAG_SUPPORTS_CREATE | DocumentsContract.Root.FLAG_LOCAL_ONLY)
+                .add(DocumentsContract.Root.COLUMN_FLAGS, DocumentsContract.Root.FLAG_SUPPORTS_CREATE | DocumentsContract.Root.FLAG_LOCAL_ONLY | DocumentsContract.Root.FLAG_SUPPORTS_IS_CHILD)
                 .add(DocumentsContract.Root.COLUMN_ICON, android.R.drawable.ic_menu_agenda)
                 .add(DocumentsContract.Root.COLUMN_MIME_TYPES, "text/plain\napplication/octet-stream")
                 .add(DocumentsContract.Root.COLUMN_AVAILABLE_BYTES, directory().getUsableSpace());

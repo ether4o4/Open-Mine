@@ -10,6 +10,7 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
+from update_identity import validate_evidence
 
 
 EXPECTED_JOBS = {'build', 'android-runtime', 'android-modern-ui', 'android-native-inference'}
@@ -102,6 +103,7 @@ def download_build(api, run, destination):
 def inspect_build(destination, tools, source):
     evidence_path = destination / 'verification/apk-evidence.json'
     evidence = json.loads(evidence_path.read_text())
+    validate_evidence(evidence)
     require(evidence['source_commit'] == source, 'Artifact source evidence does not match the run')
     require((destination / 'verification/source-commit.txt').read_text().strip() == source,
             'Artifact source commit does not match the run')
@@ -112,11 +114,10 @@ def inspect_build(destination, tools, source):
     require(apk.stat().st_size == evidence['apk_bytes'], 'APK size does not match original evidence')
     inspected = destination / 'independent-inspection'
     subprocess.run(['python3', 'scripts/inspect_apk.py', str(apk), '--build-tools', str(tools),
-                    '--commit', source, '--output', str(inspected)], check=True)
+                    '--commit', source, '--expected-version-code', str(evidence['version_code']),
+                    '--output', str(inspected)], check=True)
     actual = json.loads((inspected / 'apk-evidence.json').read_text())
     require(actual == evidence, 'Independent APK signature/package/version inspection differs from build evidence')
-    require((evidence['package'], evidence['version_name'], evidence['version_code']) ==
-            ('com.openmine', '0.4.2-dev', 12), 'Unexpected application or release version')
     require(evidence['published_041_signer_sha256'] == PUBLISHED_041_SIGNER,
             'Published 0.4.1 signing identity changed in evidence')
     require(evidence['published_041_signer_matches'] ==
@@ -128,7 +129,7 @@ def prepare_assets(directory, apk, evidence, run, jobs, artifact, main):
     require(run['conclusion'] == 'success' and all(job['conclusion'] == 'success' for job in jobs),
             'Do not generate passing release notes before verification finishes successfully')
     directory.mkdir()
-    asset_name = f'Open-Mine-{evidence["version_name"]}.apk'
+    asset_name = f'Open-Mine-{evidence["version_name"]}-{evidence["version_code"]}.apk'
     shutil.copyfile(apk, directory / asset_name)
     published_evidence = dict(evidence, release_asset_file=asset_name, verification_run_id=run['id'],
                               verification_run_url=run['html_url'], verification_run_attempt=run['run_attempt'],
@@ -234,7 +235,8 @@ def main():
     apk, evidence = inspect_build(artifact_dir, args.build_tools, run['head_sha'])
     release_dir = args.work_dir / 'release'
     notes = prepare_assets(release_dir, apk, evidence, run, jobs, artifact, main_commit)
-    publish(api, 'v' + evidence['version_name'], run['head_sha'], release_dir, notes, main_commit)
+    publish(api, 'v' + evidence['version_name'] + '-build.' + str(evidence['version_code']),
+            run['head_sha'], release_dir, notes, main_commit)
 
 
 if __name__ == '__main__':

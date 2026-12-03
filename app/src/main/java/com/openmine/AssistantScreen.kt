@@ -370,13 +370,13 @@ internal class AssistantSessionController(private val context:Context,private va
             Row { Checkbox(session.current.sharedMemory,{controller.sourceScope(session.current.projectId,it,session.current.sourceIds)});Text("Opt in to shared memory") }
             val vault=VaultAccess.current(c)
             val vaultAvailable=vault!=null && VaultAccess.hasReadGrant(c,vault)
-            Row { Checkbox(vaultAvailable && session.current.vaultSelectionId==vault?.id && session.current.vaultSelectionId!=null,{enabled->controller.setVaultSelection(if(enabled)vault?.id else null)},enabled=vaultAvailable && !state.busy);Text("Use Obsidian vault in this conversation") }
-            Text(if(vaultAvailable)"Relevant excerpts from "+vault?.label+" can be sent to "+session.endpoint+". Changing providers requires opt-in again." else "Connect an Obsidian folder in Memory first.")
+            Row { Checkbox(vaultAvailable && session.current.vaultSelectionId==vault?.id && session.current.vaultSelectionId!=null,{enabled->controller.setVaultSelection(if(enabled)vault?.id else null)},enabled=vaultAvailable && !state.busy);Text("Use knowledge folder in this conversation") }
+            Text(if(vaultAvailable)"Relevant excerpts from "+vault?.label+" can be sent to "+session.endpoint+". Changing providers requires opt-in again." else "Choose a knowledge folder in Memory first.")
             sourceRecords.filter{RetrievalPolicy.allowed(it,session.retrievalScope().copy(selectedIds=session.current.sourceIds+it.id))}.forEach{record->
                 val selected=record.id in session.current.sourceIds
                 Row { Checkbox(selected,{checked->controller.sourceScope(session.current.projectId,session.current.sharedMemory,if(checked)session.current.sourceIds+record.id else session.current.sourceIds-record.id)});Text(record.title) }
             }
-            Text("Eligible sources sent when selected or matched:\n"+state.sourcePreview.joinToString("\n"){it.title+" ("+it.id+")"}.ifBlank{"No library records in preview. Authorized vault matches are selected when the request runs."})
+            Text("Eligible sources sent when selected or matched:\n"+state.sourcePreview.joinToString("\n"){it.title+" ("+it.id+")"}.ifBlank{"No library records in preview. Authorized folder matches are selected when the request runs."})
             Text("Archived records and records with RETRIEVAL_EXCLUDE are excluded. Edit or forget source records in Knowledge.")
         }
     },confirmButton={TextButton({showSources=false}){Text("Done")}})

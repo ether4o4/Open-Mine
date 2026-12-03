@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "package": "com.openmine",
+  "signer_certificate_sha256": "33d6478f76480394a5a67963262d187b89b9a3f8089d631715baab7988f85de2",
+  "baseline_version_code": 12,
+  "baseline_version_name": "0.4.2-dev",
+  "baseline_source_commit": "6a65fbbd793b236bb4a94c9f4503ae759df1eead",
+  "baseline_apk_sha256": "467254bd23eb97984e2ce2dc2d0dda79bca709eff4edeffc1a56358a6dea621f"
+}

@@ -4,6 +4,19 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
+    val requestedVersionCode = System.getenv("OPEN_MINE_VERSION_CODE")
+    val updateVersionCode = if (requestedVersionCode == null) {
+        13
+    } else {
+        require(requestedVersionCode.matches(Regex("[1-9][0-9]*"))) {
+            "OPEN_MINE_VERSION_CODE must be a positive decimal integer"
+        }
+        val parsedVersion = requestedVersionCode.toLongOrNull()
+        require(parsedVersion != null && parsedVersion in 13L..2100000000L) {
+            "OPEN_MINE_VERSION_CODE must be between 13 and 2100000000"
+        }
+        parsedVersion.toInt()
+    }
     val signingStorePath = System.getenv("OPEN_MINE_SIGNING_STORE")
     if (!signingStorePath.isNullOrBlank()) {
         signingConfigs.create("retainedDevelopment") {
@@ -21,8 +34,8 @@ android {
         applicationId = "com.openmine"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.4.2-dev"
+        versionCode = updateVersionCode
+        versionName = "0.4.3-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }

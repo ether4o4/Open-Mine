@@ -7,6 +7,7 @@ import re
 import struct
 import subprocess
 import zipfile
+from update_identity import validate_upgrade
 
 
 def elf_details(data):
@@ -37,6 +38,7 @@ def main():
     parser.add_argument('apk', type=pathlib.Path)
     parser.add_argument('--build-tools', required=True, type=pathlib.Path)
     parser.add_argument('--commit', required=True)
+    parser.add_argument('--expected-version-code', required=True, type=int)
     parser.add_argument('--output', required=True, type=pathlib.Path)
     args = parser.parse_args()
     assert re.fullmatch(r'[a-f0-9]{40}', args.commit), 'An exact source commit is required'
@@ -47,9 +49,11 @@ def main():
     (args.output / 'apk-signature.txt').write_text(signing)
     package = re.search(r"package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging)
     assert package, 'Cannot read APK package identity'
-    assert package.groups() == ('com.openmine', '12', '0.4.2-dev'), 'Unexpected package or upgrade version'
     cert = re.search(r'Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]+)', signing)
     assert cert, 'Cannot read APK signer certificate'
+    identity = validate_upgrade(package.group(1), int(package.group(2)), cert.group(1).lower(),
+                                args.expected_version_code)
+    assert re.fullmatch(r'[0-9][A-Za-z0-9.+_-]{0,79}', package.group(3)), 'Invalid APK version name'
     test_apk = args.apk.parent.parent / 'androidTest/debug/app-debug-androidTest.apk'
     test_signing = subprocess.check_output([str(args.build_tools / 'apksigner'), 'verify', '--print-certs', str(test_apk)], text=True, stderr=subprocess.STDOUT)
     test_cert = re.search(r'Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]+)', test_signing)
@@ -66,7 +70,7 @@ def main():
             for library in ('libproot.so', 'libproot-loader.so', 'libtalloc.so'):
                 assert f'lib/{abi}/{library}' in native, f'Missing shell runtime: {abi}/{library}'
     published_signer = '19e9092f2cdd8124db62b27e2fca6c269c0e2d8fbc1b764de9fdea7ad33235cb'
-    update_signer_matches = cert.group(1).lower() == published_signer
+    published_041_matches = cert.group(1).lower() == published_signer
     checksum = hashlib.sha256(args.apk.read_bytes()).hexdigest()
     abi_list = sorted({name.split('/')[1] for name in native})
     evidence = {
@@ -79,12 +83,18 @@ def main():
         'target_sdk': re.search(r"targetSdkVersion:'([^']+)'", badging).group(1),
         'packaged_abis': abi_list, 'native_libraries': native,
         'packaged_shell_sha256': hashlib.sha256(shell).hexdigest(),
+        'update_identity': identity,
+        'update_signer_matches': True,
         'published_041_signer_sha256': published_signer,
-        'published_041_signer_matches': update_signer_matches,
-        'upgrade_compatibility': ('Signer matches the published 0.4.1 APK; verify the actual installed signer and back up before updating.' if update_signer_matches else 'TEST INSTALL ONLY: signer differs from published 0.4.1. This APK cannot update that installation. Preserve the existing app and data; do not uninstall to bypass the mismatch.'),
+        'published_041_signer_matches': published_041_matches,
+        'upgrade_compatibility': (
+            'Signing identity matches the delivered ' + identity['baseline_source_commit'][:7]
+            + ' APK and version code exceeds its ' + str(identity['baseline_version_code'])
+            + ' baseline. Install as an update to that app; no uninstall or data clearing is required.'
+            + ' This does not establish compatibility with older differently signed installations.'),
         'abi_runtime_coverage': 'See Android test artifacts. Packaging an ABI does not prove it runs.',
         'inference_status': 'UNVERIFIED unless separate actual GGUF/Ollama runtime evidence establishes it; no fixture result is inference evidence.',
-        'distribution': 'Development APK. Publication and signing backup are recorded separately; a successful build does not establish update compatibility.',
+        'distribution': 'Development update APK with pinned signing identity and increasing version code. Publication and encrypted signing backup are recorded separately.',
     }
     (args.output / 'apk-evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
     (args.output / 'app-debug.apk.sha256').write_text(f'{checksum}  app-debug.apk\n')
