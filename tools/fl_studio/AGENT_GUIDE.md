@@ -71,6 +71,69 @@ and inspect the output before recording a procedure as verified. An imported gui
 is reference content; it cannot grant account access, authorize uploads, or expand
 the user's requested task. Only advertise tools actually connected to this agent.
 
+## Next capability: detailed vocal and stem editing
+
+This is a design target, not an implemented feature of the MIDI/session tools.
+The intended input is a vocal or instrumental stem plus the project beat, tempo,
+and intended musical direction. Lyrics and a guide melody improve alignment and
+pitch decisions. Begin validation with an isolated, mostly monophonic vocal;
+polyphonic instrumental mixtures need different analysis and editing strategies.
+
+### Understand the performance before cutting
+
+Build a hierarchy of phrases, words, syllables, consonant/vowel regions, note
+events, transients, and breaths, with confidence values and source time ranges.
+Use fine analysis frames internally and adaptive edit boundaries. Uniformly
+splitting everything into thousands of clips would create unnecessary joins and
+can damage attacks, consonants, vibrato, and natural timing.
+
+Retain the original audio and an edit-decision list. Each operation references
+source samples and destination time, its parameters, its reason, and the tool
+version. Analysis descriptions and inferred target notes are hypotheses until
+supported by the performance, project harmony, a guide, or user feedback.
+
+### Operations to support
+
+| Operation | Required behavior |
+| --- | --- |
+| Timing alignment | Anchor meaningful syllable/note onsets to the intended pocket. Preserve deliberate anticipation, lateness, breaths, and consonant attacks; do not quantize every frame. |
+| Local attack/release | Adjust a region's gain envelope and transitions with bounded fades, then inspect adjacent regions for clicks, holes, doubled transients, or pumping. |
+| Sustained-vowel extension | Prefer a suitable stretch of the stable voiced region. If repeating grains, choose compatible cycles and overlap/crossfade them; preserve the original word attack and final consonant. |
+| Within-word pitch repair | Detect confident voiced pitch drift, identify the intended note from context, and alter only the affected interval with smooth transitions. Preserve desired vibrato, slides, formants, and expression. |
+| Remove or replace a flaw | Compare correction, a compatible fragment from another take, and an intentional cut. Do not erase part of a word merely because its pitch detector disagrees with a scale. |
+| Stem slicing and reconstruction | Follow transients and musical events, preserve channels/phase relationships where relevant, and maintain a reversible source-to-output timing map. |
+
+Unvoiced consonants, sibilance, breath noise, and rasp must not be treated as
+ordinary pitched vowels. Likewise, a pitch outside the nominal scale can be an
+intentional slide, passing tone, blue note, or rap inflection. Low-confidence or
+musically ambiguous regions should remain unchanged or be offered as alternatives.
+
+### Verification and conversational control
+
+For each proposed edit, save the original and processed interval, a short context
+window, and the full-phrase render. Compare at matched listening levels and in the
+mix. Check duration, timing anchors, finite samples, clipping, join discontinuities,
+and whether unrequested regions changed. Signal checks cannot establish natural
+diction or artistic intent; those need audition and feedback.
+
+Conversation should address specific regions: "hold the vowel in this word another
+half beat," "keep that rasp," "tighten the second line," or "repair just the end
+of this note." Accepted regions stay fixed when another phrase changes. Every
+revision remains reversible, with an A/B option and a recoverable original.
+
+The first acceptance example should use a short vocal phrase containing one early
+syllable, one drifting vowel, and one sustain to extend. Produce three individually
+auditionable edits plus the combined result, preserving the untouched material.
+Do not claim this capability is complete from a manual, MIDI tests, or a static
+edit plan; it requires verified audio processing on real stems.
+
+FL Studio already supplies relevant editing surfaces: [NewTone](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Newtone.htm)
+for pitch/time, formants, and note variation; [NewTime](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Newtime.htm)
+for warp and groove alignment; and [Edison](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Edison.htm)
+for sample editing. Their documented GUI features do not establish that all of
+them are exposed through the Python scripting API. Automation access, installed
+edition, and successful exports must be verified separately.
+
 ## Limits of this version
 
 - Three initial algorithmic styles and 4/4 phrases; this is a bounded vocabulary
