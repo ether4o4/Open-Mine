@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from midi_export import to_midi
 from openmine_composer import compose
+from quality import audit
 
 try:
     import mido
@@ -68,6 +69,35 @@ class MidiInputValidationTests(unittest.TestCase):
         before = copy.deepcopy(self.composition)
         to_midi(self.composition, track_names=["bass"])
         self.assertEqual(before, self.composition)
+
+    def test_sub_tick_same_pitch_notes_are_rejected_after_quantization(self):
+        chords = next(track for track in self.composition["tracks"] if track["name"] == "chords")
+        chords["notes"] = [
+            {"pitch": 60, "start": 0, "duration": 0.0001, "velocity": 90},
+            {"pitch": 60, "start": 0.0001, "duration": 0.0001, "velocity": 80},
+        ]
+        self.assertTrue(audit(self.composition)["passed"])
+        with self.assertRaisesRegex(ValueError, "overlap.*quantization"):
+            to_midi(self.composition)
+
+    def test_quantization_cannot_make_a_monophonic_part_polyphonic(self):
+        bass = next(track for track in self.composition["tracks"] if track["name"] == "bass")
+        bass["notes"] = [
+            {"pitch": 36, "start": 0, "duration": 0.0001, "velocity": 90},
+            {"pitch": 39, "start": 0.0001, "duration": 0.0001, "velocity": 80},
+        ]
+        self.assertTrue(audit(self.composition)["passed"])
+        with self.assertRaisesRegex(ValueError, "quantization.*polyphonic"):
+            to_midi(self.composition)
+
+    def test_overlapping_same_channel_pitch_across_selected_tracks_is_rejected(self):
+        snare = next(track for track in self.composition["tracks"] if track["name"] == "snare")
+        snare["notes"] = [{"pitch": 36, "start": 0, "duration": 0.1, "velocity": 90}]
+        self.assertTrue(audit(self.composition)["passed"])
+        with self.assertRaisesRegex(ValueError, "MIDI channel 10 pitch 36"):
+            to_midi(self.composition)
+        # A separately exported lane has no collision with an absent lane.
+        self.assertTrue(to_midi(self.composition, track_names=["snare"]).startswith(b"MThd"))
 
 
 @unittest.skipUnless(mido is not None, "Independent MIDI reader mido is installed in GitHub Actions")

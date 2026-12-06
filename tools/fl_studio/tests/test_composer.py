@@ -117,6 +117,19 @@ class AuditTests(unittest.TestCase):
         note["pitch"] = next(p for p in range(60, 72) if p % 12 not in classes)
         self.assertFailureContaining("outside the selected scale")
 
+    def test_overflowed_note_end_is_reported_without_crashing(self):
+        # Each operand passes a finite-number check; their sum does not.
+        # Huge integers raise during float conversion, while floats become inf.
+        for start, duration in ((10 ** 308, 10 ** 308), (1e308, 1e308)):
+            with self.subTest(number_type=type(start).__name__):
+                song = copy.deepcopy(self.song)
+                song["tracks"][0]["notes"][0].update(start=start, duration=duration)
+                report = audit(song)
+                self.assertFalse(report["passed"])
+                self.assertTrue(any("invalid computed end time" in error
+                                    for error in report["errors"]), report["errors"])
+                json.dumps(report, allow_nan=False)
+
     def test_rejects_overlapping_same_pitch(self):
         track = self.track("chords")
         track["notes"].append(copy.deepcopy(track["notes"][0]))

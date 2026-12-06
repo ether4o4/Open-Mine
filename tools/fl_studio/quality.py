@@ -158,7 +158,13 @@ def audit(composition):
             if not valid:
                 continue
             end = start + duration
-            if not math.isfinite(end) or (valid_total and end > total + EPSILON):
+            # Individually finite JSON numbers can overflow when added. The
+            # integer sum may also exceed float range, making math.isfinite
+            # itself raise OverflowError. Keep these events out of metrics.
+            if not _number(end):
+                errors.append(location + " has an invalid computed end time.")
+                continue
+            if valid_total and end > total + EPSILON:
                 errors.append(location + " extends beyond the declared composition.")
             if name in MELODIC and scale_classes is not None and pitch % 12 not in scale_classes:
                 errors.append(location + " is outside the selected scale.")
@@ -180,7 +186,7 @@ def audit(composition):
                 errors.append(name + " is not monophonic.")
             previous_end = max(previous_end, end)
             # Clamp to the declared composition before collecting occupied bars.
-            if valid_total and 0 <= start < total and math.isfinite(end):
+            if valid_total and 0 <= start < total:
                 first_bar = int(start // 4)
                 last_bar = int(max(start, min(end, total) - EPSILON) // 4)
                 active_bars.update(range(first_bar, last_bar + 1))
