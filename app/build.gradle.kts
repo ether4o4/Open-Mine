@@ -21,8 +21,8 @@ android {
         applicationId = "com.openmine"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.4.2-dev"
+        versionCode = 13
+        versionName = "0.5.0-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
@@ -36,6 +36,8 @@ android {
 }
 dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("org.yaml:snakeyaml:2.2")
+    implementation("io.noties.markwon:core:4.6.2")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")

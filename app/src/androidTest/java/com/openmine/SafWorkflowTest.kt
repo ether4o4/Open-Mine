@@ -40,6 +40,11 @@ class SafWorkflowTest {
             assertEquals("Refusing to replace a non-fixture record", TestDocumentsProvider.SOURCE, it.fields["OBJECT_SOURCE"])
             OpenMineObjectStore.delete(context, it)
         }
+        val markdownFixture=ObsidianMarkdown.importNote(TestDocumentsProvider.MARKDOWN_TEXT,TestDocumentsProvider.MARKDOWN_NAME)
+        OpenMineObjectStore.all(context).firstOrNull{it.id==markdownFixture.id}?.let{
+            assertEquals("Refusing to remove a non-fixture note",markdownFixture.sections["MARKDOWN"]?.get("MARKDOWN_BODY"),it.sections["MARKDOWN"]?.get("MARKDOWN_BODY"))
+            OpenMineObjectStore.delete(context,it)
+        }
         context.contentResolver.persistedUriPermissions.filter { it.uri.authority == TestDocumentsProvider.AUTHORITY }.forEach {
             val flags = (if (it.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or (if (it.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
             context.contentResolver.releasePersistableUriPermission(it.uri, flags)
@@ -82,6 +87,27 @@ class SafWorkflowTest {
         assertArrayEquals(imported.raw.toByteArray(Charsets.UTF_8), exported)
         JSONObject().put("record_id", imported.id).put("export_sha256", sha(exported))
             .put("permission_before_picker", "denied").put("permission_after_picker", "granted and persisted")
+    }
+
+    @Test fun obsidianMarkdownRoundTripIsReadableAndIndexedThroughRealPicker() = verify("obsidian_markdown_exchange") {
+        openLibrary()
+        compose.onNodeWithText("IMPORT .MD").performClick()
+        openPickerDocument(TestDocumentsProvider.MARKDOWN_NAME,"saf-obsidian-import")
+        awaitText("Imported and indexed Obsidian SAF note.")
+        val record=OpenMineObjectStore.search(context,"safmarkdownfixture").single()
+        assertEquals("KNOWLEDGE",record.type)
+        compose.onNodeWithTag("library-list").performScrollToNode(hasTestTag("markdown-reader"))
+        compose.onNodeWithTag("markdown-reader").assertExists()
+        compose.onNodeWithTag("library-list").performScrollToNode(hasText("EXPORT OBSIDIAN .MD"))
+        compose.onNodeWithText("EXPORT OBSIDIAN .MD").performClick()
+        val name="obsidian-export-$nonce.md"
+        createPickerDocument(name,"saf-obsidian-export")
+        awaitText("Readable .md note exported. Open it in your Obsidian vault.")
+        val exported=context.contentResolver.openInputStream(TestDocumentsProvider.uri(name))!!.use{it.readBytes().toString(Charsets.UTF_8)}
+        val again=ObsidianMarkdown.importNote(exported,name)
+        assertEquals(record.id,again.id)
+        assertEquals(ObsidianMarkdown.body(record),ObsidianMarkdown.body(again))
+        JSONObject().put("record_id",record.id).put("body_preserved",true).put("wikilinks_preserved",exported.contains("[[Other note]]"))
     }
 
     @Test fun projectFileRoundTripUsesThePickerAndCancellingImportCreatesNothing() = verify("project_import_export_cancel") {

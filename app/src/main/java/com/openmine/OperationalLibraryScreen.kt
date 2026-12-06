@@ -205,9 +205,22 @@ fun OperationalLibraryScreen(
             runAction("Importing and indexing") { committed ->
                 val raw = runInterruptible(Dispatchers.IO) { readLibraryImport(context, uri) }
                 currentCoroutineContext().ensureActive()
-                val checked = withContext(Dispatchers.IO) { OpenMineObjectFormat.validate(raw) }
+                val checked = withContext(Dispatchers.IO) {
+                    val name=libraryImportName(context,uri)
+                    if(name.endsWith(".md",true) || name.endsWith(".markdown",true)){
+                        val note=ObsidianMarkdown.importNote(raw,name)
+                        OpenMineObjectFormat.validate(note.raw)
+                    }else OpenMineObjectFormat.validate(raw.removePrefix("\uFEFF"))
+                }
                 require(checked.valid) { checked.errors.joinToString("\n") }
                 require(category == null || checked.normalized!!.type == category) { "This view accepts $category records. Use the all-record library to import ${checked.normalized!!.type}." }
+                val existing=withContext(Dispatchers.IO){OpenMineObjectStore.all(context).firstOrNull{it.id==checked.normalized!!.id}}
+                if(existing!=null && checked.normalized!!.sections.containsKey("MARKDOWN")){
+                    require(controller.state.value.session.rawDraft.isBlank()){"Finish or discard your current draft before reviewing a Markdown update. Existing draft and record were preserved."}
+                    controller.update{it.copy(selectedId=existing.id,editorActive=true,editId=existing.id,editBaseRaw=existing.raw,rawDraft=checked.normalized!!.raw)}
+                    controller.flush()
+                    return@runAction "Existing record preserved. Imported Markdown is staged for review; Save to replace it or discard the draft to cancel."
+                }
                 withContext(NonCancellable + Dispatchers.IO) {
                     val saved = OpenMineObjectStore.import(context, checked.normalized!!.raw)
                     require(saved.valid) { saved.errors.joinToString("\n") }
@@ -232,6 +245,25 @@ fun OperationalLibraryScreen(
                             ?: error("Cannot open export destination")
                     } catch (error: Exception) { throw IllegalStateException("Export failed; the destination may contain a partial file. Retry or choose another destination. ${error.message}", error) }
                     committed.markCommitted("Canonical .omd record exported.") { controller.update { it.copy(exportId = null) } }
+                }
+                finishCommit(committed)
+            }
+        }
+    }
+    val markdownExportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        if (uri == null) { message = "Export cancelled." }
+        else scope.launch {
+            val loaded = controller.state.first { it.loaded || it.error.isNotBlank() }
+            val id = loaded.session.exportId
+            if (id == null) actionError = "No record was selected for export. Select a record and export again."
+            else runAction("Exporting Obsidian Markdown") { committed ->
+                withContext(Dispatchers.IO) {
+                    val record = OpenMineObjectStore.all(context).firstOrNull { it.id == id } ?: error("Record no longer exists")
+                    try {
+                        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(ObsidianMarkdown.exportNote(record).toByteArray(Charsets.UTF_8)); it.flush() }
+                            ?: error("Cannot open export destination")
+                    } catch (error: Exception) { throw IllegalStateException("Export failed; the destination may contain a partial file. Retry or choose another destination. ${error.message}", error) }
+                    committed.markCommitted("Readable .md note exported. Open it in your Obsidian vault.") { controller.update { it.copy(exportId = null) } }
                 }
                 finishCommit(committed)
             }
@@ -303,6 +335,7 @@ fun OperationalLibraryScreen(
             item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ controller.update { it.copy(creating = true, createType = category ?: it.createType) } }, enabled = busy.isBlank() && session.rawDraft.isBlank(), modifier = Modifier.heightIn(min = 48.dp).testTag("library-create")) { Text("CREATE") }
                 OutlinedButton({ importPicker.launch(arrayOf("text/*", "application/octet-stream")) }, enabled = busy.isBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("IMPORT .OMD") }
+                OutlinedButton({importPicker.launch(arrayOf("text/*","application/octet-stream"))},enabled=busy.isBlank(),modifier=Modifier.heightIn(min=48.dp)){Text("IMPORT .MD")}
                 OutlinedButton({ runAction("Rebuilding retrieval index") { withContext(NonCancellable + Dispatchers.IO) { OpenMineObjectStore.rebuildIndex(context) }; "Retrieval index rebuilt from saved records." } }, enabled = busy.isBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("REBUILD INDEX") }
             } }
             if (session.rawDraft.isNotBlank()) item { Surface(tonalElevation = 2.dp) { Column(Modifier.padding(12.dp)) {
@@ -321,7 +354,7 @@ fun OperationalLibraryScreen(
                     state.issues.forEach { Text(it, Modifier.padding(top = 8.dp)) }
                 } } }
             }
-            if (!loading && loadError.isBlank() && shown.isEmpty()) item { Text(if (session.query.isNotBlank()) "No matching records. Try another exact term or clear the search." else "No records in this category. Create one or import a labeled UTF-8 .omd file up to 1 MiB. PDF, JSON and model weights are not supported by this import.") }
+            if (!loading && loadError.isBlank() && shown.isEmpty()) item { Text(if (session.query.isNotBlank()) "No matching records. Try another exact term or clear the search." else "No records in this category. Create one or import a labeled UTF-8 .omd or Obsidian .md note up to 1 MiB. PDF, JSON and model weights are not supported by this import.") }
             items(shown, key = { it.id }) { record ->
                 Card(Modifier.fillMaxWidth().clickable(role = Role.Button) { controller.update { it.copy(selectedId = if (it.selectedId == record.id) null else record.id) } }.testTag("library-record-${record.id}")) {
                     Column(Modifier.padding(12.dp)) {
@@ -334,9 +367,12 @@ fun OperationalLibraryScreen(
             if (selected?.id == record.id) {
                 HorizontalDivider()
                 Text(record.title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Readable note", fontWeight=FontWeight.Bold)
+                ReadableMarkdown(ObsidianMarkdown.body(record))
                 SelectionContainer { Text(record.raw.take(16_384), Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()).padding(vertical = 12.dp), fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
                 if (record.raw.length > 16_384) Text("Preview limited to 16,384 characters. Export includes the complete canonical record.", fontSize = 12.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton({ runAction("Preparing Markdown export") { controller.update { it.copy(exportId=record.id) }; controller.flush(); markdownExportPicker.launch(ObsidianMarkdown.filename(record)); "Choose your Obsidian vault or export destination." } },enabled=busy.isBlank(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("EXPORT OBSIDIAN .MD")}
                     if (record.type == "PROJECT" || record.type == "TOOL") Button({ onOpenRecord(record) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = busy.isBlank()) { Text(if (record.type == "PROJECT") "OPEN PROJECT WORKSPACE" else "REVIEW TOOL ACTIONS") }
                     OutlinedButton({ onToggleContext(record) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = busy.isBlank()) { Text(if (record.id in contextIds) if (record.type == "SKILL") "DEACTIVATE SKILL" else "REMOVE FROM CONTEXT" else if (record.type == "SKILL") "ACTIVATE SKILL" else "ADD TO CONTEXT") }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -405,4 +441,16 @@ private fun readLibraryImport(context: Context, uri: Uri): String {
         output.toByteArray()
     } ?: error("Cannot open the selected document")
     return Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+}
+
+private fun libraryImportName(context:Context,uri:Uri):String = context.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{cursor->if(cursor.moveToFirst())cursor.getString(0)else null} ?: "note.omd"
+
+@Composable private fun ReadableMarkdown(markdown:String){
+    val context=LocalContext.current
+    val renderer=remember(context){io.noties.markwon.Markwon.create(context)}
+    val color=MaterialTheme.colorScheme.onSurface
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory={android.widget.TextView(it).apply{setTextIsSelectable(true);textSize=16f;setPadding(12,12,12,12);movementMethod=android.text.method.LinkMovementMethod.getInstance();isVerticalScrollBarEnabled=true}},
+        update={view->view.setTextColor(android.graphics.Color.argb((color.alpha*255).toInt(),(color.red*255).toInt(),(color.green*255).toInt(),(color.blue*255).toInt()));renderer.setMarkdown(view,markdown)},
+        modifier=Modifier.fillMaxWidth().heightIn(min=80.dp,max=400.dp).testTag("markdown-reader"))
 }

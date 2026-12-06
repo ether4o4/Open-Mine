@@ -21,7 +21,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  signing-readiness:
+    runs-on: ubuntu-24.04
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - id: check
+        env:
+          RETAINED_STORE: ${{ secrets.OPEN_MINE_SIGNING_P12_BASE64 }}
+          RETAINED_PASSWORD: ${{ secrets.OPEN_MINE_RETAINED_SIGNING_PASSWORD }}
+        run: |
+          if [ -n "$RETAINED_STORE" ] && [ -n "$RETAINED_PASSWORD" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signed APK and emulator jobs require the existing signing identity. No replacement credentials will be created."
+          fi
+
+  library-verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TESTED_COMMIT }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Use the runner SDK with existing licenses
+        run: |
+          test -f "$ANDROID_HOME/licenses/android-sdk-license"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
+      - name: Verify all unit tests and lint without creating signing credentials
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Open-Mine-library-reports-${{ env.TESTED_COMMIT }}
+          path: |
+            app/build/reports/
+            app/build/test-results/
+
   build:
+    needs: signing-readiness
+    if: needs.signing-readiness.outputs.configured == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -29,6 +74,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ env.TESTED_COMMIT }}
+      - name: Require the retained update identity before signed builds
+        env:
+          RETAINED_STORE: ${{ secrets.OPEN_MINE_SIGNING_P12_BASE64 }}
+          RETAINED_PASSWORD: ${{ secrets.OPEN_MINE_RETAINED_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$RETAINED_STORE" ] || [ -z "$RETAINED_PASSWORD" ]; then
+            echo "::error::Retained update signing is not configured. New signing credentials are not authorized; unit/lint verification runs independently."
+            exit 1
+          fi
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
