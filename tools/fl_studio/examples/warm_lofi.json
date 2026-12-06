@@ -1,0 +1,10 @@
+{
+  "style": "warm_lofi",
+  "root": 2,
+  "scale": "dorian",
+  "bars": 8,
+  "bpm": 82,
+  "seed": 707,
+  "density": 0.45,
+  "swing": 0.18
+}

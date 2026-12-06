@@ -1,0 +1,11 @@
+# Open Mine: one drum lane per Piano Roll. Install the GitHub Actions package.
+# Default note60 targets a sampler at FL C5. GM pitch requires a GM-mapped kit.
+from openmine_fl import create_part_dialog, apply_part
+
+
+def createDialog():
+    return create_part_dialog("drums")
+
+
+def apply(form):
+    return apply_part(form, "drums")
