@@ -2,6 +2,18 @@
 
 Android AI workspace with the original blue orbital HUD, world map, navigation rail and shortcut dock.
 
+## Latest FL Studio tools
+
+**[Rolling verified script bundles and MIDI examples](https://github.com/ether4o4/Open-Mine/actions/workflows/fl-studio.yml?query=is%3Asuccess)**
+
+Open a successful run and download **Open-Mine-FL-Studio** under Artifacts
+(GitHub sign-in required; artifacts are retained for 90 days). The bundle contains
+four coordinated Piano Roll scripts, a portable MIDI composer, a Spotify export
+indexer, and base-beat sessions that preserve approved layers. Packaging runs
+in GitHub Actions. See [installation and scope](tools/fl_studio/README.md).
+These are composition drafts; audio quality and taste require rendered listening
+tests. The scripts are not yet connected to the Android agent.
+
 ## Latest APK
 
 **[Download Open Mine 0.4.2-dev APK](https://github.com/ether4o4/Open-Mine/releases/download/v0.4.2-dev/Open-Mine-0.4.2-dev.apk)**

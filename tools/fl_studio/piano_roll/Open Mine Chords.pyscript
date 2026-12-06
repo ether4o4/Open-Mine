@@ -1,0 +1,11 @@
+# Open Mine: coordinated chord voicings. Install the GitHub Actions package.
+# The release script embeds the engine/helper; no third-party packages required.
+from openmine_fl import create_part_dialog, apply_part
+
+
+def createDialog():
+    return create_part_dialog("chords")
+
+
+def apply(form):
+    return apply_part(form, "chords")

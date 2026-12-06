@@ -1,0 +1,10 @@
+{
+  "style": "dark_trap",
+  "root": 6,
+  "scale": "minor",
+  "bars": 8,
+  "bpm": 140,
+  "seed": 404,
+  "density": 0.55,
+  "swing": 0.08
+}

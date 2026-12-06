@@ -1,0 +1,11 @@
+# Open Mine: bass aligned to harmony and kick. Install the GitHub Actions package.
+# Match the chord part's settings and seed; choose the bass instrument yourself.
+from openmine_fl import create_part_dialog, apply_part
+
+
+def createDialog():
+    return create_part_dialog("bass")
+
+
+def apply(form):
+    return apply_part(form, "bass")

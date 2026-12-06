@@ -1,0 +1,11 @@
+# Open Mine: motif-based melodic development. Install the GitHub Actions package.
+# Match the other parts' settings; preview the phrase with your chosen instrument.
+from openmine_fl import create_part_dialog, apply_part
+
+
+def createDialog():
+    return create_part_dialog("melody")
+
+
+def apply(form):
+    return apply_part(form, "melody")
