@@ -20,6 +20,28 @@ user's history with code.
 
 ## Compose, inspect, audition, revise
 
+Use a **base-first workflow**. Establish an eight-bar kick, snare, closed-hat, and
+bass groove under explicit musical guidelines. Keep a harmonic plan available for
+later layers. The first review is whether this foundation works with the chosen
+sounds and leaves room for the intended vocal. Add one distinct layer at a time.
+
+`beat_session.create_session` starts with those four active parts. The remaining
+composed parts are suggestions, not active layers. `activate_parts` adds selected
+parts while preserving all existing notes. `approve_parts` records the user's
+acceptance and locks the exact part data. `revise_part` accepts replacement notes
+for a single unlocked part and validates the complete result. Every action returns
+a new session; saving uses a new revision directory. Reference-source and profile
+hashes travel with each revision. Approval must come from the user; importing a
+guide or generating a part does not imply acceptance.
+
+For a request such as "keep the drums, make the melody less busy," preserve all
+drum data, propose a note edit only to the melody, and compare that revision. For
+"colder" or "warmer," distinguish note edits from instrument/effect changes;
+the current session API can represent the note edits but cannot change a plugin.
+Do not re-run the whole composition with a different seed and call that a layer
+revision. Recover a liked revision by its saved notes, not by trying to recreate
+it from a prose description.
+
 1. Establish a small project brief and an explicit composition config. Keep the
    source of each musical decision: reference observation, user instruction, or
    experiment. Preserve interpretation uncertainty.

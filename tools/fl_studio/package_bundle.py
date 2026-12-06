@@ -38,13 +38,12 @@ def package(output, commit):
             (scripts / wrapper.name).write_text(standalone(engine, helper, wrapper.read_text(encoding="utf-8")), encoding="utf-8")
         cli = root / "composer"
         cli.mkdir()
-        for name in ("openmine_composer.py", "quality.py", "midi_export.py", "cli.py"):
+        for name in ("openmine_composer.py", "quality.py", "midi_export.py", "cli.py",
+                     "beat_session.py", "session_cli.py", "reference_import.py"):
             shutil.copy2(source / name, cli / name)
         shutil.copytree(source / "examples", cli / "examples")
         for name in ("README.md", "AGENT_GUIDE.md"):
             shutil.copy2(source / name, root / name)
-        if (source / "reference_import.py").exists():
-            shutil.copy2(source / "reference_import.py", cli / "reference_import.py")
         manifest = {"schema_version": 1, "source_commit": commit, "files": {}}
         for path in sorted(root.rglob("*")):
             if path.is_file():

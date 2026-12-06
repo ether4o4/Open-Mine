@@ -14,6 +14,7 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 import types
 from unittest.mock import patch
 import zipfile
@@ -25,9 +26,10 @@ _SCRIPT_NAMES = tuple("Open Mine " + part + ".pyscript" for part in ("Chords", "
 _REQUIRED_FILES = {
     "README.md", "AGENT_GUIDE.md", "composer/openmine_composer.py",
     "composer/quality.py", "composer/midi_export.py", "composer/cli.py",
+    "composer/beat_session.py", "composer/session_cli.py", "composer/reference_import.py",
     "composer/examples/dark_trap.json", "composer/examples/warm_lofi.json",
 } | {_SCRIPT_PREFIX + name for name in _SCRIPT_NAMES}
-_OPTIONAL_FILES = {"composer/reference_import.py"}
+_OPTIONAL_FILES = set()
 _MAX_ENTRY_BYTES = 8 * 1024 * 1024
 _MAX_TOTAL_BYTES = 64 * 1024 * 1024
 
@@ -211,8 +213,56 @@ def check_archive(path, expected_commit):
         _require(hashlib.sha256(content).hexdigest() == claimed, "Hash mismatch: " + name)
     sources = {name: files[_SCRIPT_PREFIX + name].decode("utf-8") for name in _SCRIPT_NAMES}
     result = check_script_sources(sources)
+    result.update(_check_portable_session(files))
     result.update({"source_commit": expected_commit, "verified_files": len(files)})
     return result
+
+
+def _check_portable_session(files):
+    """Exercise the delivered CLI modules with synthetic, non-personal data."""
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        for name, content in files.items():
+            if name.startswith("composer/"):
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+        fixture = root / "reference.csv"
+        fixture.write_text(
+            "Track URI,Track Name,Artist URI(s),Artist Name(s)\n"
+            "spotify:track:1234567890123456789012,Test reference,spotify:artist:1234567890123456789012,Test artist\n",
+            encoding="utf-8")
+
+        def run(module, *arguments, expected=0):
+            outcome = subprocess.run([sys.executable, "-B", str(root / "composer" / module), *map(str, arguments)],
+                                     cwd=root, capture_output=True, text=True, timeout=30)
+            _require(outcome.returncode == expected, "Packaged CLI failed: " + outcome.stdout + outcome.stderr)
+            return outcome
+
+        profile = root / "profile.json"
+        run("reference_import.py", "--input", fixture, "--output", profile)
+        base, approved, layered = (root / name for name in ("base", "approved", "layered"))
+        run("session_cli.py", "new", "--brief", root / "composer/examples/dark_trap.json",
+            "--reference-profile", profile, "--output", base)
+        run("session_cli.py", "approve", "--session", base / "session.json", "--parts",
+            "kick,snare,closed_hat,bass", "--output", approved)
+        run("session_cli.py", "add", "--session", approved / "session.json", "--parts", "melody",
+            "--reason", "Synthetic package verification", "--output", layered)
+        first = json.loads((base / "session.json").read_text(encoding="utf-8"))
+        last = json.loads((layered / "session.json").read_text(encoding="utf-8"))
+        _require(len(first["active_parts"]) == 4 and len(last["active_parts"]) == 5,
+                 "Packaged session did not activate only the selected layer")
+        _require(first["composition"] == last["composition"], "Adding a packaged layer changed existing notes")
+        _require(first["reference_context"] == last["reference_context"], "Packaged session lost reference provenance")
+        _require((layered / "active.mid").read_bytes().startswith(b"MThd"), "Packaged session MIDI is missing")
+        kick = next(track for track in last["composition"]["tracks"] if track["name"] == "kick")
+        notes = root / "notes.json"
+        notes.write_text(json.dumps(kick["notes"]), encoding="utf-8")
+        rejected = root / "rejected"
+        run("session_cli.py", "revise", "--session", layered / "session.json", "--part", "kick",
+            "--notes", notes, "--reason", "Test locked-part rejection", "--output", rejected, expected=2)
+        _require(not rejected.exists(), "Rejected lock edit created an output revision")
+    return {"portable_session_smoke": "passed", "private_reference_data_in_test": False}
 
 
 def main():

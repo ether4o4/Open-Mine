@@ -8,7 +8,8 @@ Android AI workspace with the original blue orbital HUD, world map, navigation r
 
 Open a successful run and download **Open-Mine-FL-Studio** under Artifacts
 (GitHub sign-in required; artifacts are retained for 90 days). The bundle contains
-four coordinated Piano Roll scripts and a portable MIDI composer. Packaging runs
+four coordinated Piano Roll scripts, a portable MIDI composer, a Spotify export
+indexer, and base-beat sessions that preserve approved layers. Packaging runs
 in GitHub Actions. See [installation and scope](tools/fl_studio/README.md).
 These are composition drafts; audio quality and taste require rendered listening
 tests. The scripts are not yet connected to the Android agent.

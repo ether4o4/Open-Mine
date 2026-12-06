@@ -52,6 +52,8 @@ jobs:
         run: |
           python -B tools/fl_studio/cli.py --brief tools/fl_studio/examples/dark_trap.json --output dist/fl-studio/examples/dark-trap
           python -B tools/fl_studio/cli.py --brief tools/fl_studio/examples/warm_lofi.json --output dist/fl-studio/examples/warm-lofi
+          python -B tools/fl_studio/session_cli.py new --brief tools/fl_studio/examples/dark_trap.json --output dist/fl-studio/examples/base-session
+          python -B tools/fl_studio/session_cli.py add --session dist/fl-studio/examples/base-session/session.json --parts melody --reason "Generic layered example" --output dist/fl-studio/examples/base-plus-melody
       - name: Check packaged scripts against adapter behavior
         run: python -B tools/fl_studio/tests/check_bundle.py dist/fl-studio/Open-Mine-FL-Studio.zip
       - uses: actions/upload-artifact@v4

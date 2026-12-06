@@ -4,6 +4,11 @@ Coordinated, editable musical sketches for Open Mine's future production agent.
 Four Piano Roll scripts generate chords, bass, melody, and a selected drum lane.
 A portable Python composer exports the same parts as standard MIDI.
 
+Start with a four-part base (kick, snare, closed hats, bass), then activate or
+revise one layer at a time. Approved parts stay fixed in saved session revisions.
+The session tools provide the backing for conversational production; natural
+language chat and remote DAW control are not connected yet.
+
 **[Latest verified bundles and examples](https://github.com/ether4o4/Open-Mine/actions/workflows/fl-studio.yml?query=is%3Asuccess)**
 
 Open a successful workflow run and download **Open-Mine-FL-Studio** from Artifacts.
@@ -77,11 +82,41 @@ audio. Sound selection, arrangement, rendering, listening, and feedback remain
 part of production. This first toolkit does not yet analyze reference audio,
 train a model, control BandLab, or connect the Android agent to a desktop DAW.
 
-The Spotify export requested as reference material must be identified and
-inspected before personalized settings are attributed to it. Track lists and
-listening history identify references; they do not contain the audio itself.
-Personal exports and derived listening profiles belong in private project storage,
-not this public source repository.
+## Import a Spotify reference library
+
+```sh
+python composer/reference_import.py --input spotify_playlists.zip --output private-project/spotify-profile.json
+```
+
+The index records track identities, source CSV rows, playlist membership, duplicate
+files, and reference coverage. It handles saved albums separately and excludes
+the `Added By` account field. It reads the archive without extracting files or
+requesting remote preview URLs. Preview links remain references, not downloaded
+audio. Keep the export and derived profile in private project storage.
+
+Playlist membership is not a play count. A large playlist must not overwhelm
+smaller reference groups merely because it has more rows. Playlist names and
+metadata cannot establish BPM, key, mood, or instrumentation; musical settings
+derived from those cues should remain explicit hypotheses until auditioned.
+
+## Build a base, then layers
+
+```sh
+python composer/session_cli.py new --brief composer/examples/dark_trap.json --reference-profile private-project/spotify-profile.json --output private-project/revision-001
+python composer/session_cli.py add --session private-project/revision-001/session.json --parts melody --reason "Try a melody over the existing base" --output private-project/revision-002
+```
+
+Each revision stores the full note plan, active parts, reference-profile hash,
+history, validation report, and MIDI for the audible parts. Adding a layer
+preserves the base's notes. The initial session deliberately leaves chords,
+melody, and open hats inactive. Choose `approve` only after the user accepts the
+named active parts; `revise` refuses changes to approved parts. These locks are
+workflow consistency checks, not cryptographic access control. Exported MIDI
+still needs instruments and rendering before its sound can be judged.
+
+Run `python composer/session_cli.py --help` and a subcommand's `--help` for exact
+arguments. The companion [agent workflow](AGENT_GUIDE.md) defines how conversation
+should map to a small, inspectable layer change without rerolling approved work.
 
 See [agent workflow](AGENT_GUIDE.md) for the intended integration contract.
 
