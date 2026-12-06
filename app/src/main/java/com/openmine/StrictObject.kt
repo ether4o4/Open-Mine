@@ -28,13 +28,19 @@ object OpenMineObjectFormat {
         "RETRIEVAL" to listOf("RETRIEVAL_QUERY","RETRIEVAL_WHEN","RETRIEVAL_EXCLUDE"),
         "VERIFICATION" to listOf("VERIFICATION_STATUS","VERIFICATION_SOURCE","VERIFICATION_NOTES")
     )
+    private val markdownLabels=listOf("MARKDOWN_BODY","MARKDOWN_PROPERTIES","MARKDOWN_FILENAME")
     private val types = setOf("MODEL","PROJECT","CONNECTOR","KNOWLEDGE","SKILL","MISSION","VIBE","TOOL","FILE","BROWSER","TERMINAL","DIAGNOSTIC")
     private val statuses = setOf("DRAFT","TESTED","VERIFIED","PROVEN","ARCHIVED")
 
     fun parse(raw:String):StrictObject {
         val sections = linkedMapOf<String,MutableMap<String,String>>()
         var current = ""
+        var blockLabel:String?=null
+        val blockLines=mutableListOf<String>()
+        fun flushBlock(){blockLabel?.let{sections.getOrPut(current){linkedMapOf()}[it]=blockLines.joinToString("\n")};blockLabel=null;blockLines.clear()}
         raw.replace("\r","").lines().forEach { line0 ->
+            if(blockLabel!=null && line0.startsWith("  ")){blockLines.add(line0.drop(2));return@forEach}
+            flushBlock()
             val line = line0.trim()
             if (line.startsWith("[") && line.endsWith("]")) {
                 current = line.substring(1,line.length-1)
@@ -42,9 +48,11 @@ object OpenMineObjectFormat {
             } else {
                 val p = line.indexOf(":")
                 if (p > 0 && current.isNotBlank() && current != "END_OBJECT")
-                    sections.getOrPut(current){linkedMapOf()}[line.substring(0,p).trim()] = line.substring(p+1).trim()
+                    if(current=="MARKDOWN" && line.substring(p+1).trim()=="|"){blockLabel=line.substring(0,p).trim()}
+                    else sections.getOrPut(current){linkedMapOf()}[line.substring(0,p).trim()] = line.substring(p+1).trim()
             }
         }
+        flushBlock()
         val maps = sections.mapValues { it.value.toMap() }
         return StrictObject(maps["OPEN_MINE_OBJECT"].orEmpty(),maps,raw)
     }
@@ -63,24 +71,29 @@ object OpenMineObjectFormat {
         val e = mutableListOf<String>()
         var section = ""
         var ended = false
+        var block=false
+        val effectiveSchema=if(o.sections.containsKey("MARKDOWN"))schema+mapOf("MARKDOWN" to markdownLabels)else schema
         val seenSections = mutableSetOf<String>()
         val seenLabels = mutableSetOf<String>()
         raw.replace("\r", "").lines().forEachIndexed { index, original ->
+            if(block && original.startsWith("  "))return@forEachIndexed
+            block=false
             val line = original.trim()
             if (line.isBlank()) return@forEachIndexed
             if (ended) { e.add("Content after END_OBJECT at line ${index + 1}."); return@forEachIndexed }
             if (line.startsWith("[") && line.endsWith("]")) {
                 section = line.substring(1, line.length - 1)
                 if (section == "END_OBJECT") ended = true
-                else if (section !in schema || !seenSections.add(section)) e.add("Unknown or duplicate section at line ${index + 1}.")
+                else if (section !in effectiveSchema || !seenSections.add(section)) e.add("Unknown or duplicate section at line ${index + 1}.")
             } else {
                 val colon = line.indexOf(':')
                 val label = if (colon > 0) line.substring(0, colon).trim() else ""
-                if (label !in schema[section].orEmpty() || !seenLabels.add("$section.$label"))
+                if (label !in effectiveSchema[section].orEmpty() || !seenLabels.add("$section.$label"))
                     e.add("Unknown, duplicate or unlabeled content at line ${index + 1}.")
+                block=section=="MARKDOWN" && colon>0 && line.substring(colon+1).trim()=="|"
             }
         }
-        schema.forEach { pair ->
+        effectiveSchema.forEach { pair ->
             if (!o.sections.containsKey(pair.key)) e.add("Missing [" + pair.key + "] section.")
             pair.value.forEach { label ->
                 val v = o.sections[pair.key]?.get(label)
@@ -88,7 +101,7 @@ object OpenMineObjectFormat {
                 else if (v.isBlank()) e.add(label + " cannot be blank.")
             }
         }
-        if (!raw.contains("[END_OBJECT]")) e.add("Missing [END_OBJECT] marker.")
+        if (!ended) e.add("Missing [END_OBJECT] marker.")
         if (o.fields["OBJECT_VERSION"] != "1") e.add("OBJECT_VERSION must be 1.")
         val id = o.id
         if (!Regex("^[a-z0-9][a-z0-9._-]{2,100}$").matches(id)) e.add("OBJECT_ID format is invalid.")
@@ -107,16 +120,21 @@ object OpenMineObjectFormat {
 
     fun normalize(o:StrictObject):StrictObject {
         val sections = o.sections.mapValues { (_,m) -> m.mapValues { (k,v) ->
-            if (k.endsWith("TAGS") || k.startsWith("INDEX_") || k.startsWith("REL_")) canonicalList(v) else v.trim()
+            if(k.startsWith("MARKDOWN_"))v else if (k.endsWith("TAGS") || k.startsWith("INDEX_") || k.startsWith("REL_")) canonicalList(v) else v.trim()
         }}
         return StrictObject(sections["OPEN_MINE_OBJECT"].orEmpty(),sections,serialize(StrictObject(sections["OPEN_MINE_OBJECT"].orEmpty(),sections,"")))
     }
 
     fun serialize(o:StrictObject):String {
         val b=StringBuilder()
-        schema.forEach { pair ->
+        (if(o.sections.containsKey("MARKDOWN"))schema+mapOf("MARKDOWN" to markdownLabels)else schema).forEach { pair ->
             b.append("[").append(pair.key).append("]\n")
-            pair.value.forEach { k -> b.append(k).append(": ").append(o.sections[pair.key]?.get(k)?.ifBlank{"NONE"} ?: "NONE").append("\n") }
+            pair.value.forEach { k ->
+                val value=o.sections[pair.key]?.get(k)?.ifBlank{"NONE"} ?: "NONE"
+                b.append(k).append(": ")
+                if(pair.key=="MARKDOWN" && (value.contains('\n') || value=="|")){b.append("|\n");value.split('\n').forEach{b.append("  ").append(it).append('\n')}}
+                else b.append(value).append('\n')
+            }
             b.append("\n")
         }
         return b.append("[END_OBJECT]\n").toString()

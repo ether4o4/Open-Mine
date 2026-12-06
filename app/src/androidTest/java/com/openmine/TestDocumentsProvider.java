@@ -26,6 +26,8 @@ public final class TestDocumentsProvider extends DocumentsProvider {
     public static final String ROOT_TITLE = "Open Mine test files";
     public static final String ROOT_ID = "open-mine-test-root";
     public static final String ROOT_DOCUMENT = "root";
+    public static final String MARKDOWN_NAME = "obsidian-source.md";
+    public static final String MARKDOWN_TEXT = "---\ntitle: Obsidian SAF note\ntags: [vault]\n---\n# Obsidian SAF note\n\nsafmarkdownfixture **readable** [[Other note]]\n\n```sh\necho reference-only\n```\n";
     public static final String RECORD_NAME = "strict-source.omd";
     public static final String PROJECT_NAME = "project-source.txt";
     public static final String INVALID_NAME = "invalid-source.omd";
@@ -106,6 +108,7 @@ public final class TestDocumentsProvider extends DocumentsProvider {
 
     @Override public boolean onCreate() {
         writeFixture(RECORD_NAME, RECORD_RAW);
+        writeFixture(MARKDOWN_NAME, MARKDOWN_TEXT);
         writeFixture(PROJECT_NAME, PROJECT_TEXT);
         writeFixture(INVALID_NAME, "This is not a valid Open Mine record.\n");
         return true;
@@ -127,7 +130,7 @@ public final class TestDocumentsProvider extends DocumentsProvider {
                 .add(DocumentsContract.Root.COLUMN_TITLE, ROOT_TITLE)
                 .add(DocumentsContract.Root.COLUMN_FLAGS, DocumentsContract.Root.FLAG_SUPPORTS_CREATE | DocumentsContract.Root.FLAG_LOCAL_ONLY)
                 .add(DocumentsContract.Root.COLUMN_ICON, android.R.drawable.ic_menu_agenda)
-                .add(DocumentsContract.Root.COLUMN_MIME_TYPES, "text/plain\napplication/octet-stream")
+                .add(DocumentsContract.Root.COLUMN_MIME_TYPES, "text/plain\ntext/markdown\napplication/octet-stream")
                 .add(DocumentsContract.Root.COLUMN_AVAILABLE_BYTES, directory().getUsableSpace());
         return cursor;
     }
@@ -188,7 +191,7 @@ public final class TestDocumentsProvider extends DocumentsProvider {
         int flags = root ? DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE : isSource(file.getName()) ? 0
                 : DocumentsContract.Document.FLAG_SUPPORTS_WRITE | DocumentsContract.Document.FLAG_SUPPORTS_DELETE;
         String mime = root ? DocumentsContract.Document.MIME_TYPE_DIR
-                : file.getName().endsWith(".txt") || file.getName().endsWith(".omd") ? "text/plain" : "application/octet-stream";
+                : file.getName().endsWith(".txt") || file.getName().endsWith(".md") || file.getName().endsWith(".omd") ? "text/plain" : "application/octet-stream";
         cursor.newRow().add(DocumentsContract.Document.COLUMN_DOCUMENT_ID, id)
                 .add(DocumentsContract.Document.COLUMN_DISPLAY_NAME, root ? ROOT_TITLE : file.getName())
                 .add(DocumentsContract.Document.COLUMN_MIME_TYPE, mime)
@@ -197,7 +200,7 @@ public final class TestDocumentsProvider extends DocumentsProvider {
                 .add(DocumentsContract.Document.COLUMN_LAST_MODIFIED, file.lastModified());
     }
 
-    private static boolean isSource(String name) { return RECORD_NAME.equals(name) || PROJECT_NAME.equals(name) || INVALID_NAME.equals(name); }
+    private static boolean isSource(String name) { return MARKDOWN_NAME.equals(name) || RECORD_NAME.equals(name) || PROJECT_NAME.equals(name) || INVALID_NAME.equals(name); }
 
     private File file(String id) throws FileNotFoundException {
         if (id == null || !id.startsWith("document:")) throw new FileNotFoundException("Invalid document ID");
