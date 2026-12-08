@@ -90,126 +90,52 @@ internal fun ReferenceHud(
     onRuntime: () -> Unit, onAssistant: () -> Unit,
     utility: @Composable (Int) -> Unit,
 ) {
-    val category = screen.coerceIn(0, 3)
-    val items = remember(records, category) { records.filter { it.type == HudRecordTypes[category] }.map { hudItem(it, category) } }
-    val current = items.firstOrNull { it.record.id == active } ?: items.firstOrNull()
-    var navigation by rememberSaveable { mutableStateOf(false) }
-    var carouselStart by rememberSaveable(screen) { mutableIntStateOf(0) }
-    var browse by rememberSaveable { mutableStateOf(false) }
-    var tab by rememberSaveable(screen, current?.record?.id) { mutableStateOf("OVERVIEW") }
-    val config = LocalConfiguration.current
-    val accessible = rememberTouchExplorationEnabled()
-    val adaptive = accessible || config.fontScale > 1.2f || config.screenWidthDp < 320 || config.screenWidthDp > config.screenHeightDp
-    val actualContext = remember(records, contextItems) { contextItems.intersect(records.map { it.id }.toSet()) }
-    val pulse = if (animations && !accessible) {
-        rememberInfiniteTransition(label = "hub-glow").animateFloat(.88f, 1f,
-            infiniteRepeatable(tween(2200), RepeatMode.Reverse), label = "glow").value
-    } else 1f
+    val category=screen.coerceIn(0,3)
+    val items=remember(records,category){records.filter{it.type==HudRecordTypes[category]}.map{hudItem(it,category)}}
+    val current=items.firstOrNull{it.record.id==active} ?: items.firstOrNull()
+    var tab by rememberSaveable(screen,current?.record?.id){mutableStateOf("OVERVIEW")}
+    val actualContext=contextItems.intersect(records.map{it.id}.toSet())
+    if(screen==2 || screen !in 0..3){utility(screen);return}
+    LazyColumn(Modifier.fillMaxSize().testTag("accessible-workspace"),contentPadding=PaddingValues(10.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{HudText(HudNavNames[screen],19,weight=FontWeight.Bold);HudText("${items.size} records - ${actualContext.size} selected",12,color=Muted)}
+        item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            OutlinedButton({onManage(screen)},Modifier.weight(1f).heightIn(min=48.dp)){Text("Manage records",fontSize=12.sp)}
+            if(screen==0)OutlinedButton(onRuntime,Modifier.weight(1f).heightIn(min=48.dp)){Text("Model runtime",fontSize=12.sp)}
+        }}
+        if(current==null)item{HudEmptyState(category,onManage,onRuntime,Modifier.fillMaxWidth())}
+        else{
+            item{WorkspaceOrbit(items,current.record.id,animations,onSelect)}
+            item{HudAccessibleDetailPanel(current,tab,{tab=it},actualContext,onToggleContext,onOpenRecord,onManage,Modifier.fillMaxWidth(),true)}
+            item{Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                items.forEach{entry->Column(Modifier.width(114.dp).heightIn(min=66.dp).clip(RoundedCornerShape(12.dp)).background(Glass).clickable{onSelect(entry.objectRef)}.padding(8.dp)){
+                    HudText(entry.record.title,12,maxLines=2);HudText(entry.record.status,10,color=Ice)
+                }}
+            }}
+        }
+    }
+}
 
-    Box(Modifier.fillMaxSize().background(Ink).testTag("hud-root")) {
-        if (adaptive) {
-            HudImage("background.png", Modifier.fillMaxSize(), ContentScale.Crop)
-            Column {
-                HudNativeToolbar(HudNavNames[screen]) { navigation = true }
-                if (screen !in 0..3) Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (screen == 8 || screen == 9) ResizableUtilityPanel(screen, portrait = false) { utility(screen) }
-                    else utility(screen)
-                }
-                else LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("accessible-workspace"), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { HudText("${items.size} saved records · ${actualContext.size} in context", 14, color = Muted) }
-                    item { HudText(runtimeStatus, 14, color = Ice) }
-                    item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton({ onManage(screen) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Manage records") }
-                        if (screen == 0) Button(onRuntime, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Model runtime") }
-                    } }
-                    if (current == null) item { HudEmptyState(category, onManage, onRuntime, Modifier.fillMaxWidth()) }
-                    else {
-                        item { HudAccessibleDetailPanel(current, tab, { tab = it }, actualContext, onToggleContext, onOpenRecord, onManage, Modifier.fillMaxWidth(), true) }
-                        items(items, key = { it.record.id }) { entry ->
-                            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(9.dp)).background(Glass)
-                                .clickable(role = Role.Button) { onSelect(entry.objectRef) }.semantics { selected = current.record.id == entry.record.id }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                HudItemArt(entry, Modifier.size(40.dp)); Spacer(Modifier.width(12.dp))
-                                Column { HudText(entry.record.title, 16); HudText(entry.content.subtitle, 13, color = Muted) }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            HudArtboard {
-                HudImage("background.png", Modifier.offset((-22).dp, 0.dp).fillMaxSize().graphicsLayer { alpha = .78f }, ContentScale.FillBounds)
-                HudHeader()
-                HudRail(screen, onNavigate)
-                HudLocation()
-                HudStats(records, actualContext.size)
-                Box(Modifier.offset(315.dp, 413.dp).size(195.dp, 190.dp)) {
-                    HudText(HudNavNames[category], 14, weight = FontWeight.Bold,
-                        modifier = Modifier.align(Alignment.TopCenter).offset(y = if (category == 0) 0.dp else 30.dp))
-                    HudHubArt(category, Modifier.size(if (category == 0) 151.dp else 127.dp)
-                        .align(Alignment.TopCenter).offset(y = if (category == 0) 17.dp else 35.dp).graphicsLayer { alpha = pulse })
-                    if (category != 0) HudText("${items.size} SAVED RECORDS", 12,
-                        modifier = Modifier.align(Alignment.TopCenter).offset(y = 148.dp))
-                }
-                if (screen !in 0..3) {
-                    if (screen == 8 || screen == 9) ResizableUtilityPanel(screen, portrait = true) { utility(screen) }
-                    else Box(Modifier.offset(207.dp, 265.dp).size(466.dp, 909.dp).clip(RoundedCornerShape(16.dp))
-                        .background(Glass).border(1.dp, Edge, RoundedCornerShape(16.dp))) { utility(screen) }
-                } else if (current == null) {
-                    HudEmptyState(category, onManage, onRuntime, Modifier.offset(219.dp, 603.dp).width(444.dp))
-                    Column(Modifier.offset(28.dp, 903.dp).size(636.dp, 228.dp).clip(RoundedCornerShape(18.dp)).background(Glass)
-                        .border(1.dp, Ice.copy(alpha = .5f), RoundedCornerShape(18.dp)).padding(26.dp)) {
-                        HudText("YOUR WORKSPACE", 24, weight = FontWeight.Bold)
-                        HudText("Create or import your own records. Saved model and connector records describe configuration; their presence does not establish a running model or a connection.", 17, modifier = Modifier.padding(top = 16.dp), color = Muted, lineHeight = 24)
-                        TextButton(onAssistant, Modifier.heightIn(min = 48.dp)) { HudText("OPEN AI CHAT  →", 15, color = Ice) }
-                    }
-                } else {
-                    val selectedIndex = items.indexOf(current)
-                    val pageSize = if (category < 2) 9 else 8
-                    val start = (selectedIndex / pageSize) * pageSize
-                    HudText("%02d".format(selectedIndex + 1), 28, color = Muted, modifier = Modifier.offset(318.dp, if(category==0)440.dp else 452.dp))
-                    items.drop(start).take(pageSize).forEachIndexed { index, entry ->
-                        val pos = positions(if (category < 2) 9 else 8)[index]
-                        HudOrbitCard(entry, start + index, current.record.id == entry.record.id,
-                            Modifier.offset(pos.first.dp, pos.second.dp).graphicsLayer { rotationZ = pos.third }) { onSelect(entry.objectRef) }
-                    }
-                    HudDetailPanel(category, current, tab, { tab = it }, actualContext, onToggleContext,
-                        { onOpenRecord(current.record) }, Modifier.offset(28.dp, 765.dp))
-                    HudCarousel(items, carouselStart.coerceAtMost(items.lastIndex), { carouselStart = (carouselStart + it + items.size) % items.size }, onSelect, Modifier.offset(40.dp, 1098.dp))
-                }
-                HudDock(screen, onNavigate)
-            }
-            // The portrait reference scales its tiny rail. This native 48dp entry exposes every
-            // action at device size, including record selection and context controls.
-            IconButton({ navigation = true }, Modifier.align(Alignment.TopEnd).size(48.dp).testTag("workspace-actions")) {
-                Icon(Icons.Outlined.MoreVert, "Workspace actions and navigation", tint = Ice)
+@Composable private fun WorkspaceOrbit(items:List<HudItem>,active:String,animations:Boolean,onSelect:(Orb)->Unit){
+    val page=(items.indexOfFirst{it.record.id==active}.coerceAtLeast(0)/6)*6
+    val visible=items.drop(page).take(6)
+    val pulse=if(animations)rememberInfiniteTransition(label="workspace-glow").animateFloat(.65f,1f,infiniteRepeatable(tween(2400),RepeatMode.Reverse),label="glow").value else 1f
+    BoxWithConstraints(Modifier.fillMaxWidth().height(310.dp).testTag("workspace-orbit")){
+        val width=maxWidth
+        Canvas(Modifier.fillMaxSize()){
+            repeat(3){i->drawCircle(Ice.copy(alpha=(.1f+i*.04f)*pulse),(22+i*11).dp.toPx(),style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))}
+        }
+        HudHubArt(items.first().category,Modifier.align(Alignment.Center).size(48.dp))
+        visible.forEachIndexed{i,entry->
+            val cardWidth=if(i/2==1)width*.32f else (width-8.dp)/2
+            val x=if(i%2==0)0.dp else width-cardWidth
+            val y=when(i/2){0->0.dp;1->110.dp;else->220.dp}
+            Column(Modifier.offset(x,y).width(cardWidth).height(86.dp).clip(RoundedCornerShape(12.dp)).background(if(entry.record.id==active)Color(0xFF123044)else Glass)
+                .border(1.dp,if(entry.record.id==active)Ice.copy(alpha=.65f)else Edge,RoundedCornerShape(12.dp)).clickable{onSelect(entry.objectRef)}.testTag("orbit-${entry.record.id}").padding(8.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){Icon(entry.objectRef.icon,null,tint=Ice,modifier=Modifier.size(18.dp));Spacer(Modifier.weight(1f));HudText("${page+i+1}",10,color=Muted)}
+                HudText(entry.record.title,12,maxLines=2,modifier=Modifier.padding(top=5.dp))
             }
         }
     }
-    if (navigation) AlertDialog(onDismissRequest = { navigation = false }, title = { Text("Open Mine") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(runtimeStatus, color = Ice, modifier = Modifier.padding(bottom = 8.dp))
-            if (screen in 0..3) {
-                HudMenuButton("Browse saved records", Icons.Outlined.ViewList) { navigation = false; browse = true }
-                HudMenuButton("Create, import or manage records", Icons.Outlined.LibraryAdd) { navigation = false; onManage(screen) }
-                current?.let { entry ->
-                    HudMenuButton("Open ${entry.record.title}", Icons.Outlined.Description) { navigation = false; onOpenRecord(entry.record) }
-                    HudMenuButton(if (entry.record.id in actualContext) "Remove selected record from context" else "Add selected record to context", Icons.Outlined.AddCircleOutline) { navigation = false; onToggleContext(entry.objectRef) }
-                }
-                HorizontalDivider()
-            }
-            HudMenuButton("Model runtime", Icons.Outlined.Memory) { navigation = false; onRuntime() }
-            HudMenuButton("AI chat", Icons.Outlined.Chat) { navigation = false; onAssistant() }
-            HudNavNames.forEachIndexed { index, name ->
-                if (index != 12) HudMenuButton(name, HudNavIcons[index]) { navigation = false; onNavigate(index) }
-            }
-        } }, confirmButton = { TextButton({ navigation = false }) { Text("Close") } })
-    if (browse) AlertDialog(onDismissRequest = { browse = false }, title = { Text("Saved ${HudNavNames[category].lowercase()}") },
-        text = { LazyColumn { if (items.isEmpty()) item { Text("No records saved yet. Use Manage records to create or import one.") }
-            items(items, key = { it.record.id }) { entry ->
-                HudMenuButton(entry.record.title, entry.objectRef.icon) { onSelect(entry.objectRef); browse = false; onOpenRecord(entry.record) }
-            }
-        } }, confirmButton = { TextButton({ browse = false; onManage(screen) }) { Text("Manage records") } },
-        dismissButton = { TextButton({ browse = false }) { Text("Close") } })
 }
 
 private fun positions(count: Int): List<Triple<Int, Int, Float>> = when (count) {

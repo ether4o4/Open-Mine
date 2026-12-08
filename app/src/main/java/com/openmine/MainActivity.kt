@@ -61,7 +61,9 @@ class MainActivity : ComponentActivity() {
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("open_mine", Context.MODE_PRIVATE) }
     val runtime = remember { OpenMineRuntime.get(context) }
-    var screen by remember { mutableIntStateOf(preferences.getInt("screen", 3).coerceIn(0, 12)) }
+    val assistant = remember { AssistantSessionController.get(context) }
+    val assistantState by assistant.state.collectAsState()
+    var screen by remember { mutableIntStateOf(WorkspaceNavigation.restoredScreen(preferences.getInt("screen", 3))) }
     var overlay by remember { mutableStateOf(preferences.getString("route", "").orEmpty()) }
     var openedId by remember { mutableStateOf(preferences.getString("opened_record", "").orEmpty()) }
     var active by remember { mutableStateOf(preferences.getString("active_$screen", preferences.getString("active", "")).orEmpty()) }
@@ -121,22 +123,45 @@ class MainActivity : ComponentActivity() {
         preferences.edit().putString("active", active).putString("active_$screen", active).apply()
     }
     fun toggle(record: StrictObject) {
+        if(assistantState.busy){scope.launch{snackbar.showSnackbar("Finish or cancel the AI request before changing its source selection.")};return}
         val added = record.id !in contextIds
         contextIds = if (added) contextIds + record.id else contextIds - record.id
         preferences.edit().putStringSet("context", contextIds).apply()
+        assistant.sourceScope(assistantState.session.current.projectId,assistantState.session.current.sharedMemory,contextIds)
         scope.launch { snackbar.showSnackbar("${record.title}: ${if (added) "added to context" else "removed from context"}") }
     }
     fun openRecord(record: StrictObject) {
+        if(record.type=="PROJECT"){
+            if(assistantState.busy){scope.launch{snackbar.showSnackbar("Finish or cancel the AI request before switching the current project.")};return}
+            assistant.sourceScope(record.id,assistantState.session.current.sharedMemory,assistantState.session.current.sourceIds)
+        }
         route(when (record.type) { "PROJECT" -> "project"; "TOOL" -> "tool"; else -> "record" }, record.id)
     }
     fun manage(category: Int) = route("library:$category")
     BackHandler(overlay.isNotEmpty() || screen != 3) { if (overlay.isNotEmpty()) route("") else navigate(3) }
     val records = snapshot?.records.orEmpty()
     val opened = records.firstOrNull { it.id == openedId }
+    val currentProject=WorkspaceNavigation.project(records,assistantState.session.current.projectId)
+    LaunchedEffect(assistantState.session.selectedId,assistantState.session.current.sourceIds){
+        contextIds=assistantState.session.current.sourceIds
+        preferences.edit().putStringSet("context",contextIds).apply()
+    }
+    fun action(value:String){when(value){
+        "chat"->navigate(12)
+        "project"->if(currentProject!=null)route("project",currentProject.id)else navigate(1)
+        "files"->{currentProject?.let{context.getSharedPreferences("open_mine_projects",Context.MODE_PRIVATE).edit().putInt("${it.id}.tab",1).apply()};route("files",currentProject?.id.orEmpty())}
+        "loadout"->route("loadout")
+    }}
     MaterialTheme(colorScheme = darkColorScheme(background = Background, surface = Panel, primary = Cyan, secondary = Color(0xFF9F7AFF))) {
         Surface(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), color = Background) {
-            Box(Modifier.fillMaxSize()) {
+            WorkspaceFrame(screen,overlay,currentProject?.title,::navigate,::action) {
                 when {
+                    overlay=="loadout"->WorkspaceLoadout(records,{navigate(1)},{navigate(12)},{navigate(2)})
+                    overlay=="files"->Column(Modifier.fillMaxSize()){
+                        TextButton({route("library:3")}){Text("Notes: import / export Markdown and records")}
+                        if(currentProject==null){Text("Choose a current project to open its files.",Modifier.padding(16.dp));Button({navigate(1)},Modifier.padding(16.dp)){Text("Choose project")}}
+                        else Box(Modifier.weight(1f)){ProjectWorkspace(currentProject){route("")}}
+                    }
                     overlay == "runtime" -> Column(Modifier.fillMaxSize()) {
                         TextButton({ route("") }) { Text("Back to workspace") }
                         Box(Modifier.weight(1f)) { OperationalRuntimeScreen(context, onOpenChat = {
@@ -169,6 +194,7 @@ class MainActivity : ComponentActivity() {
                                 onManage = ::manage, onOpenRecord = ::openRecord,
                                 onRuntime = { route("runtime") }, onAssistant = { navigate(12) }) { destination ->
                                 when (destination) {
+                                    2 -> McpScreen { route("library:2") }
                                     8 -> BrowserScreen(onExit = { navigate(3) })
                                     9 -> OperationalRuntimeScreen(context, terminalOnly = true)
                                     10 -> DiagnosticsScreen(context)
@@ -190,7 +216,7 @@ class MainActivity : ComponentActivity() {
 
 private fun recordType(screen: Int): String? = when (screen) {
     0 -> "MODEL"; 1 -> "PROJECT"; 2 -> "CONNECTOR"; 3 -> null
-    4 -> "SKILL"; 5 -> "MISSION"; 6 -> "TOOL"; 7 -> "FILE"; else -> null
+    4 -> "SKILL"; 6 -> "TOOL"; 7 -> "FILE"; else -> null
 }
 
 @Composable private fun DiagnosticsScreen(context: Context) {
