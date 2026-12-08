@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
     }
     fun action(value:String){when(value){
         "chat"->navigate(12)
-        "project"->if(currentProject!=null)route("project",currentProject.id)else navigate(1)
+        "project"->if(currentProject!=null){context.getSharedPreferences("open_mine_projects",Context.MODE_PRIVATE).edit().putInt("${currentProject.id}.tab",0).apply();route("project",currentProject.id)}else navigate(1)
         "files"->{currentProject?.let{context.getSharedPreferences("open_mine_projects",Context.MODE_PRIVATE).edit().putInt("${it.id}.tab",1).apply()};route("files",currentProject?.id.orEmpty())}
         "loadout"->route("loadout")
     }}

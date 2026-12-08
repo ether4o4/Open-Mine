@@ -75,7 +75,7 @@ internal class McpClient(endpoint:String,private val token:String="") {
                             if(event.isNotEmpty()){
                                 val message=JSONObject(event.toString());event.setLength(0)
                                 check(!message.has("method") || !message.has("id")){"Server-initiated MCP requests are not supported"}
-                                if(message.opt("id").toString()==id.toString())return@use message
+                                if(message.opt("id")?.toString()==id.toString())return@use message
                             }
                         }
                         check(!eof){"MCP stream ended without its response"}
@@ -87,7 +87,7 @@ internal class McpClient(endpoint:String,private val token:String="") {
                     JSONObject(out.toString())
                 }
             }
-            check(result.optString("jsonrpc")=="2.0" && result.opt("id").toString()==id.toString()){"MCP response identity mismatch"}
+            check(result.optString("jsonrpc")=="2.0" && result.opt("id")?.toString()==id.toString()){"MCP response identity mismatch"}
             if(result.has("error")){
                 val message=result.optJSONObject("error")?.optString("message").orEmpty()
                 error("MCP rejected the request: "+(if(token.isBlank())message else message.replace(token,"[redacted]")).take(800))
@@ -98,11 +98,11 @@ internal class McpClient(endpoint:String,private val token:String="") {
     companion object {
         fun endpointUri(input:String):URI {
             val uri=runCatching{URI(input.trim())}.getOrElse{error("Enter a valid MCP server URL")}
-            val host=uri.host?.lowercase()
-            require(uri.scheme?.lowercase() in setOf("https","http") && !host.isNullOrBlank()){"Use an HTTPS MCP endpoint, or exact phone loopback HTTP"}
+            val host=uri.host?.lowercase(java.util.Locale.ROOT)
+            require(uri.scheme?.lowercase(java.util.Locale.ROOT) in setOf("https","http") && !host.isNullOrBlank()){"Use an HTTPS MCP endpoint, or exact phone loopback HTTP"}
             require(uri.scheme.equals("https",true) || host in setOf("127.0.0.1","localhost")){"Remote MCP servers require HTTPS"}
             require(uri.userInfo==null && uri.query==null && uri.fragment==null && (uri.port==-1 || uri.port in 1..65535)){"Put authentication in the token field; remove URL credentials, query or fragment"}
-            return URI(uri.scheme.lowercase(),null,host,uri.port,uri.path.ifBlank{"/"},null,null)
+            return URI(uri.scheme.lowercase(java.util.Locale.ROOT),null,host,uri.port,uri.path.ifBlank{"/"},null,null)
         }
     }
 }
